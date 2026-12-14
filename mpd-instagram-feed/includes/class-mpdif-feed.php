@@ -1,0 +1,604 @@
+<?php
+/**
+ * Fetching, caching, hiding / pinning and token upkeep.
+ *
+ * Options (none autoloaded):
+ *   mpdif_token       The long-lived Instagram User access token.
+ *   mpdif_token_meta  saved / refreshed / expires timestamps and the last renewal error.
+ *   mpdif_settings    Plugin settings (number of posts to fetch).
+ *   mpdif_curation    IDs of hidden and pinned posts.
+ *   mpdif_feed        Cached profile + posts, with timestamps and the last fetch error.
+ *
+ * @package MPDInstagramFeed
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Feed storage and refresh.
+ */
+class MPDIF_Feed {
+
+	const IMAGE_MAX  = 640; // Longest side of cached post images, in px.
+	const AVATAR_MAX = 150;
+	const LOCK       = 'mpdif_refresh_lock';
+
+	/*
+	 * ---------------------------------------------------------------------
+	 * Settings and stored data
+	 * ---------------------------------------------------------------------
+	 */
+
+	/**
+	 * Plugin settings.
+	 *
+	 * @return array
+	 */
+	public static function settings() {
+		$s = get_option( 'mpdif_settings', array() );
+		return wp_parse_args( is_array( $s ) ? $s : array(), array( 'count' => 12 ) );
+	}
+
+	/**
+	 * Stored token.
+	 *
+	 * @return string
+	 */
+	public static function token() {
+		return (string) get_option( 'mpdif_token', '' );
+	}
+
+	/**
+	 * Token timestamps and last renewal error.
+	 *
+	 * @return array
+	 */
+	public static function token_meta() {
+		$m = get_option( 'mpdif_token_meta', array() );
+		return wp_parse_args(
+			is_array( $m ) ? $m : array(),
+			array(
+				'saved'     => 0,
+				'refreshed' => 0,
+				'expires'   => 0,
+				'error'     => '',
+				'error_at'  => 0,
+				'warned_at' => 0,
+			)
+		);
+	}
+
+	/**
+	 * Cached feed.
+	 *
+	 * @return array
+	 */
+	public static function data() {
+		$d = get_option( 'mpdif_feed', array() );
+		return wp_parse_args(
+			is_array( $d ) ? $d : array(),
+			array(
+				'profile'  => array(
+					'username' => '',
+					'name'     => '',
+					'avatar'   => '',
+				),
+				'items'    => array(),
+				'updated'  => 0, // Last successful fetch.
+				'error'    => '',
+				'error_at' => 0,
+			)
+		);
+	}
+
+	/**
+	 * Hidden and pinned post IDs.
+	 *
+	 * @return array array( 'hidden' => string[], 'pinned' => string[] ).
+	 */
+	public static function curation() {
+		$c = get_option( 'mpdif_curation', array() );
+		$c = wp_parse_args(
+			is_array( $c ) ? $c : array(),
+			array(
+				'hidden' => array(),
+				'pinned' => array(),
+			)
+		);
+		return array(
+			'hidden' => self::clean_ids( $c['hidden'] ),
+			'pinned' => self::clean_ids( $c['pinned'] ),
+		);
+	}
+
+	/**
+	 * Save hidden and pinned post IDs. A post can't be both: hidden wins.
+	 *
+	 * @param array $hidden Post IDs to hide.
+	 * @param array $pinned Post IDs to pin.
+	 */
+	public static function save_curation( $hidden, $pinned ) {
+		$hidden = self::clean_ids( $hidden );
+		$pinned = array_values( array_diff( self::clean_ids( $pinned ), $hidden ) );
+		self::update(
+			'mpdif_curation',
+			array(
+				'hidden' => $hidden,
+				'pinned' => $pinned,
+			)
+		);
+		self::purge_page_cache();
+	}
+
+	/**
+	 * Keep only safe ID strings.
+	 *
+	 * @param mixed $ids IDs.
+	 * @return string[]
+	 */
+	private static function clean_ids( $ids ) {
+		$out = array();
+		foreach ( (array) $ids as $id ) {
+			$id = preg_replace( '/[^0-9A-Za-z_]/', '', (string) $id );
+			if ( '' !== $id ) {
+				$out[] = $id;
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Posts to show on the site: hidden posts removed, pinned posts first.
+	 *
+	 * @return array
+	 */
+	public static function visible_items() {
+		$cur    = self::curation();
+		$pinned = array();
+		$rest   = array();
+		foreach ( self::data()['items'] as $item ) {
+			if ( in_array( $item['id'], $cur['hidden'], true ) ) {
+				continue;
+			}
+			if ( in_array( $item['id'], $cur['pinned'], true ) ) {
+				$pinned[] = $item;
+			} else {
+				$rest[] = $item;
+			}
+		}
+		return array_merge( $pinned, $rest );
+	}
+
+	/**
+	 * Save an option without autoloading it, so the token never loads on every page.
+	 *
+	 * @param string $name  Option name.
+	 * @param mixed  $value Value.
+	 */
+	private static function update( $name, $value ) {
+		update_option( $name, $value, false );
+	}
+
+	/*
+	 * ---------------------------------------------------------------------
+	 * Connecting and disconnecting
+	 * ---------------------------------------------------------------------
+	 */
+
+	/**
+	 * Validate and store a new token, then fetch the feed straight away.
+	 *
+	 * @param string $token Access token.
+	 * @return array|WP_Error Profile on success.
+	 */
+	public static function connect( $token ) {
+		$token = trim( preg_replace( '/\s+/', '', (string) $token ) );
+		if ( '' === $token ) {
+			return new WP_Error( 'mpdif_empty', 'Paste an access token first.' );
+		}
+
+		$api     = new MPDIF_API( $token );
+		$profile = $api->get_profile();
+		if ( is_wp_error( $profile ) ) {
+			return $profile;
+		}
+
+		$now = time();
+		self::update( 'mpdif_token', $token );
+		self::update(
+			'mpdif_token_meta',
+			array(
+				'saved'     => $now,
+				'refreshed' => $now,
+				// Tokens generated in the App Dashboard last 60 days. Renewing resets the clock.
+				'expires'   => $now + 60 * DAY_IN_SECONDS,
+				'error'     => '',
+				'error_at'  => 0,
+				'warned_at' => 0,
+			)
+		);
+
+		delete_transient( self::LOCK );
+		self::refresh();
+
+		return $profile;
+	}
+
+	/**
+	 * Forget the account and delete cached images.
+	 */
+	public static function disconnect() {
+		delete_option( 'mpdif_token' );
+		delete_option( 'mpdif_token_meta' );
+		delete_option( 'mpdif_feed' );
+		delete_option( 'mpdif_curation' );
+		delete_transient( self::LOCK );
+		self::delete_cache_files();
+		self::purge_page_cache();
+	}
+
+	/*
+	 * ---------------------------------------------------------------------
+	 * Feed refresh (hourly cron, "Refresh feed now", after connecting)
+	 * ---------------------------------------------------------------------
+	 */
+
+	/**
+	 * Fetch the latest posts.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function refresh() {
+		$token = self::token();
+		if ( '' === $token ) {
+			return new WP_Error( 'mpdif_no_token', 'No Instagram account is connected.' );
+		}
+		if ( get_transient( self::LOCK ) ) {
+			return new WP_Error( 'mpdif_locked', 'A refresh is already running. Try again in a few minutes.' );
+		}
+		set_transient( self::LOCK, 1, 5 * MINUTE_IN_SECONDS );
+
+		$result = self::do_refresh( $token );
+
+		delete_transient( self::LOCK );
+		return $result;
+	}
+
+	/**
+	 * The refresh itself.
+	 *
+	 * @param string $token Access token.
+	 * @return true|WP_Error
+	 */
+	private static function do_refresh( $token ) {
+		$api      = new MPDIF_API( $token );
+		$settings = self::settings();
+		$old      = self::data();
+		$cur      = self::curation();
+
+		// Fetch extra posts to make up for hidden ones, so feeds stay full.
+		$limit = min( 50, (int) $settings['count'] + count( $cur['hidden'] ) );
+
+		$profile = $api->get_profile();
+		$media   = is_wp_error( $profile ) ? $profile : $api->get_media( $limit );
+
+		if ( is_wp_error( $media ) ) {
+			// Keep showing the last good posts; just record what went wrong.
+			$old['error']    = $media->get_error_message();
+			$old['error_at'] = time();
+			self::update( 'mpdif_feed', $old );
+			return $media;
+		}
+
+		if ( ! function_exists( 'download_url' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+
+		$items = array();
+		$keep  = array();
+
+		foreach ( $media as $m ) {
+			$item = self::build_item( $m, $api );
+			if ( ! $item ) {
+				continue;
+			}
+			$items[] = $item;
+			if ( ! empty( $item['file'] ) ) {
+				$keep[] = $item['file'];
+			}
+		}
+
+		// A pinned post stays even after newer posts push it out of the latest few.
+		$new_ids = wp_list_pluck( $items, 'id' );
+		foreach ( $old['items'] as $item ) {
+			if ( in_array( $item['id'], $cur['pinned'], true ) && ! in_array( $item['id'], $new_ids, true ) ) {
+				$items[] = $item;
+				if ( ! empty( $item['file'] ) ) {
+					$keep[] = $item['file'];
+				}
+			}
+		}
+
+		// Profile picture.
+		$prof = array(
+			'username' => isset( $profile['username'] ) ? (string) $profile['username'] : '',
+			'name'     => isset( $profile['name'] ) ? (string) $profile['name'] : '',
+			'avatar'   => '',
+		);
+		if ( ! empty( $profile['profile_picture_url'] ) ) {
+			$cached = self::cache_image( $profile['profile_picture_url'], 'avatar.jpg', self::AVATAR_MAX, 7 * DAY_IN_SECONDS );
+			if ( $cached ) {
+				$prof['avatar'] = $cached['url'];
+				$keep[]         = 'avatar.jpg';
+			}
+		}
+
+		self::delete_cache_files( $keep );
+
+		self::update(
+			'mpdif_feed',
+			array(
+				'profile'  => $prof,
+				'items'    => $items,
+				'updated'  => time(),
+				'error'    => '',
+				'error_at' => 0,
+			)
+		);
+
+		// Only clear the page cache when what visitors see actually changed.
+		$changed = wp_list_pluck( $old['items'], 'id' ) !== wp_list_pluck( $items, 'id' )
+			|| $old['profile']['username'] !== $prof['username']
+			|| $old['profile']['avatar'] !== $prof['avatar'];
+		if ( $changed ) {
+			self::purge_page_cache();
+			do_action( 'mpdif_feed_changed', $items );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Turn one API media object into what the template needs, caching its image locally.
+	 *
+	 * @param array     $m   Media object.
+	 * @param MPDIF_API $api Client (for carousel children).
+	 * @return array|null
+	 */
+	private static function build_item( array $m, MPDIF_API $api ) {
+		if ( empty( $m['id'] ) || empty( $m['permalink'] ) ) {
+			return null;
+		}
+
+		$type   = isset( $m['media_type'] ) ? (string) $m['media_type'] : 'IMAGE';
+		$remote = '';
+
+		if ( 'VIDEO' === $type ) {
+			$remote = ! empty( $m['thumbnail_url'] ) ? $m['thumbnail_url'] : '';
+		} elseif ( ! empty( $m['media_url'] ) ) {
+			$remote = $m['media_url'];
+		}
+
+		if ( '' === $remote && 'CAROUSEL_ALBUM' === $type ) {
+			$children = $api->get_children( $m['id'] );
+			if ( ! is_wp_error( $children ) && ! empty( $children[0] ) ) {
+				$c = $children[0];
+				if ( isset( $c['media_type'] ) && 'VIDEO' === $c['media_type'] ) {
+					$remote = isset( $c['thumbnail_url'] ) ? $c['thumbnail_url'] : '';
+				} else {
+					$remote = isset( $c['media_url'] ) ? $c['media_url'] : '';
+				}
+			}
+		}
+
+		if ( '' === $remote ) {
+			return null; // Nothing we can show (e.g. a video with no thumbnail).
+		}
+
+		$id     = preg_replace( '/[^0-9A-Za-z_]/', '', (string) $m['id'] );
+		$file   = 'post-' . $id . '.jpg';
+		$cached = self::cache_image( $remote, $file, self::IMAGE_MAX );
+
+		return array(
+			'id'        => $id,
+			'type'      => $type,
+			'caption'   => isset( $m['caption'] ) ? (string) $m['caption'] : '',
+			'permalink' => esc_url_raw( $m['permalink'] ),
+			'timestamp' => isset( $m['timestamp'] ) ? (string) $m['timestamp'] : '',
+			'src'       => $cached ? $cached['url'] : esc_url_raw( $remote ),
+			'w'         => $cached ? $cached['w'] : 0,
+			'h'         => $cached ? $cached['h'] : 0,
+			'file'      => $cached ? $file : '',
+		);
+	}
+
+	/*
+	 * ---------------------------------------------------------------------
+	 * Local image cache (wp-content/uploads/mpd-instagram-feed/)
+	 * Instagram's image links expire after a few days, and serving copies
+	 * from your own server keeps pages fast and free of Meta requests.
+	 * ---------------------------------------------------------------------
+	 */
+
+	/**
+	 * Cache folder path and URL.
+	 *
+	 * @return array
+	 */
+	public static function cache_dir() {
+		$u = wp_upload_dir( null, false );
+		return array(
+			'path' => trailingslashit( $u['basedir'] ) . 'mpd-instagram-feed',
+			'url'  => set_url_scheme( trailingslashit( $u['baseurl'] ) . 'mpd-instagram-feed' ),
+		);
+	}
+
+	/**
+	 * Download, shrink and save one image. Reuses an existing file unless it is older than $max_age.
+	 *
+	 * @param string $remote   Image URL.
+	 * @param string $file     File name.
+	 * @param int    $max_side Longest side in px.
+	 * @param int    $max_age  Re-download after this many seconds (0 = never).
+	 * @return array|null array( url, w, h ).
+	 */
+	private static function cache_image( $remote, $file, $max_side, $max_age = 0 ) {
+		$dir = self::cache_dir();
+		if ( ! wp_mkdir_p( $dir['path'] ) ) {
+			return null;
+		}
+		$path = $dir['path'] . '/' . $file;
+
+		$fresh = file_exists( $path ) && ( ! $max_age || ( time() - filemtime( $path ) ) < $max_age );
+		if ( ! $fresh ) {
+			$tmp = download_url( $remote, 30 );
+			if ( is_wp_error( $tmp ) ) {
+				return file_exists( $path ) ? self::image_info( $path, $dir['url'] . '/' . $file ) : null;
+			}
+
+			$editor = wp_get_image_editor( $tmp );
+			if ( is_wp_error( $editor ) ) {
+				wp_delete_file( $tmp );
+				return null;
+			}
+			$size = $editor->get_size();
+			if ( $size['width'] > $max_side || $size['height'] > $max_side ) {
+				$editor->resize( $max_side, $max_side, false );
+			}
+			$editor->set_quality( 82 );
+			$saved = $editor->save( $path, 'image/jpeg' );
+			wp_delete_file( $tmp );
+
+			if ( is_wp_error( $saved ) ) {
+				return null;
+			}
+		}
+
+		return self::image_info( $path, $dir['url'] . '/' . $file . '?v=' . filemtime( $path ) );
+	}
+
+	/**
+	 * URL and size of a cached image.
+	 *
+	 * @param string $path File path.
+	 * @param string $url  File URL.
+	 * @return array
+	 */
+	private static function image_info( $path, $url ) {
+		$size = wp_getimagesize( $path );
+		return array(
+			'url' => $url,
+			'w'   => $size ? (int) $size[0] : 0,
+			'h'   => $size ? (int) $size[1] : 0,
+		);
+	}
+
+	/**
+	 * Delete cached images, except the ones named in $keep.
+	 *
+	 * @param string[] $keep File names to keep.
+	 */
+	private static function delete_cache_files( array $keep = array() ) {
+		$dir = self::cache_dir();
+		if ( ! is_dir( $dir['path'] ) ) {
+			return;
+		}
+		foreach ( (array) glob( $dir['path'] . '/*.jpg' ) as $f ) {
+			if ( $f && ! in_array( basename( $f ), $keep, true ) ) {
+				wp_delete_file( $f );
+			}
+		}
+	}
+
+	/**
+	 * Clear full-page caches so visitors see the change.
+	 */
+	public static function purge_page_cache() {
+		if ( function_exists( 'rocket_clean_domain' ) ) {
+			rocket_clean_domain(); // WP Rocket.
+		}
+		do_action( 'litespeed_purge_all' ); // LiteSpeed Cache (does nothing if not installed).
+		if ( function_exists( 'wp_cache_clear_cache' ) ) {
+			wp_cache_clear_cache(); // WP Super Cache.
+		}
+	}
+
+	/*
+	 * ---------------------------------------------------------------------
+	 * Token upkeep (daily cron)
+	 * ---------------------------------------------------------------------
+	 */
+
+	/**
+	 * Renew the token every few days so it never reaches its 60-day expiry.
+	 * Instagram only renews tokens that are at least 24 hours old and still valid.
+	 *
+	 * @param bool $force Renew now if Instagram allows it.
+	 * @return true|null|WP_Error Null when not due.
+	 */
+	public static function maybe_refresh_token( $force = false ) {
+		$token = self::token();
+		if ( '' === $token ) {
+			return null;
+		}
+		$meta      = self::token_meta();
+		$now       = time();
+		$age       = $now - (int) $meta['refreshed'];
+		$days_left = ( (int) $meta['expires'] - $now ) / DAY_IN_SECONDS;
+
+		if ( $age < DAY_IN_SECONDS ) {
+			return null; // Too new for Instagram to renew.
+		}
+		if ( ! $force && $age < 5 * DAY_IN_SECONDS && $days_left > 14 ) {
+			return null; // Not due yet.
+		}
+
+		$api    = new MPDIF_API( $token );
+		$result = $api->refresh_token();
+
+		if ( is_wp_error( $result ) ) {
+			$meta['error']    = $result->get_error_message();
+			$meta['error_at'] = $now;
+
+			// Warn the site admin by email (at most every 3 days) when expiry is close.
+			if ( $days_left < 10 && ( $now - (int) $meta['warned_at'] ) > 3 * DAY_IN_SECONDS ) {
+				$meta['warned_at'] = $now;
+				self::send_warning( $result->get_error_message(), $days_left );
+			}
+			self::update( 'mpdif_token_meta', $meta );
+			return $result;
+		}
+
+		self::update( 'mpdif_token', $result['access_token'] );
+		$meta['refreshed'] = $now;
+		$meta['expires']   = $now + (int) $result['expires_in'];
+		$meta['error']     = '';
+		$meta['error_at']  = 0;
+		$meta['warned_at'] = 0;
+		self::update( 'mpdif_token_meta', $meta );
+
+		return true;
+	}
+
+	/**
+	 * Email the site admin that the token could not be renewed.
+	 *
+	 * @param string $error     Error message.
+	 * @param float  $days_left Days until expiry.
+	 */
+	private static function send_warning( $error, $days_left ) {
+		wp_mail(
+			get_option( 'admin_email' ),
+			sprintf( '[%s] Instagram feed token needs attention', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ),
+			sprintf(
+				"The Instagram feed on %s could not renew its access token.\n\nError: %s\n\nThe token expires in about %d days. After that the feed will stop updating (the last posts stay on the page).\n\nTo fix it, generate a new token in the Meta App Dashboard and paste it into Settings > Instagram Feed:\n%s",
+				home_url(),
+				$error,
+				max( 0, (int) floor( $days_left ) ),
+				admin_url( 'options-general.php?page=mpd-instagram-feed' )
+			)
+		);
+	}
+}
