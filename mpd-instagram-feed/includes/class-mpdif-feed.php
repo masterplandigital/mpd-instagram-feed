@@ -80,15 +80,16 @@ class MPDIF_Feed {
 		return wp_parse_args(
 			is_array( $d ) ? $d : array(),
 			array(
-				'profile'  => array(
+				'profile'   => array(
 					'username' => '',
 					'name'     => '',
 					'avatar'   => '',
 				),
-				'items'    => array(),
-				'updated'  => 0, // Last successful fetch.
-				'error'    => '',
-				'error_at' => 0,
+				'items'     => array(),
+				'updated'   => 0, // Last successful fetch.
+				'error'     => '',
+				'error_at'  => 0,
+				'warned_at' => 0, // Last "feed not updating" email.
 			)
 		);
 	}
@@ -286,8 +287,17 @@ class MPDIF_Feed {
 
 		if ( is_wp_error( $media ) ) {
 			// Keep showing the last good posts; just record what went wrong.
+			$now             = time();
 			$old['error']    = $media->get_error_message();
-			$old['error_at'] = time();
+			$old['error_at'] = $now;
+
+			// Email the site admin (at most every 3 days) once nothing new has arrived for a day.
+			$since = max( (int) $old['updated'], (int) self::token_meta()['saved'] );
+			if ( ( $now - $since ) > DAY_IN_SECONDS && ( $now - (int) $old['warned_at'] ) > 3 * DAY_IN_SECONDS ) {
+				$old['warned_at'] = $now;
+				self::send_fetch_warning( $old['error'], $since );
+			}
+
 			self::update( 'mpdif_feed', $old );
 			return $media;
 		}
@@ -580,6 +590,26 @@ class MPDIF_Feed {
 		self::update( 'mpdif_token_meta', $meta );
 
 		return true;
+	}
+
+	/**
+	 * Email the site admin that the feed has stopped updating.
+	 *
+	 * @param string $error Error message.
+	 * @param int    $since Last successful fetch (or when the account was connected).
+	 */
+	private static function send_fetch_warning( $error, $since ) {
+		wp_mail(
+			get_option( 'admin_email' ),
+			sprintf( '[%s] Instagram feed is not updating', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ),
+			sprintf(
+				"The Instagram feed on %s has not been able to fetch new posts since %s. Visitors still see the last posts it fetched.\n\nError from Instagram: %s\n\nCheck the status and try \"Refresh feed now\" in Settings > Instagram Feed:\n%s",
+				home_url(),
+				$since ? wp_date( 'j F Y, H:i', $since ) : 'it was connected',
+				$error,
+				admin_url( 'options-general.php?page=mpd-instagram-feed' )
+			)
+		);
 	}
 
 	/**

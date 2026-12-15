@@ -107,6 +107,33 @@ check( 1 === count( $T['mail'] ), 'one warning email when renewal fails near exp
 check( 'IGAArefreshed' === MPDIF_Feed::token(), 'old token kept after failed renewal' );
 $T['api_mode'] = 'ok';
 
+echo "== Feed not updating\n";
+$mails          = count( $T['mail'] );
+$d              = MPDIF_Feed::data();
+$d['updated']   = time() - 2 * DAY_IN_SECONDS;
+$d['warned_at'] = 0;
+update_option( 'mpdif_feed', $d, false );
+$m          = MPDIF_Feed::token_meta();
+$m['saved'] = time() - 30 * DAY_IN_SECONDS;
+update_option( 'mpdif_token_meta', $m, false );
+$T['api_mode'] = 'error';
+MPDIF_Feed::refresh();
+MPDIF_Feed::refresh();
+check( $mails + 1 === count( $T['mail'] ) && false !== strpos( end( $T['mail'] )[1], 'not updating' ), 'one email after a day without new posts (then throttled)' );
+$T['api_mode'] = 'ok';
+MPDIF_Feed::refresh();
+check( 0 === MPDIF_Feed::data()['warned_at'] && '' === MPDIF_Feed::data()['error'], 'successful fetch clears the warning' );
+$m          = MPDIF_Feed::token_meta();
+$m['saved'] = time();
+update_option( 'mpdif_token_meta', $m, false );
+$d            = MPDIF_Feed::data();
+$d['updated'] = 0;
+update_option( 'mpdif_feed', $d, false );
+$T['api_mode'] = 'error';
+MPDIF_Feed::refresh();
+check( $mails + 1 === count( $T['mail'] ), 'no email when the account was only just connected' );
+$T['api_mode'] = 'ok';
+
 echo "== Hide and pin\n";
 $T['media_set'] = 'a';
 MPDIF_Feed::refresh();

@@ -71,10 +71,25 @@ jobs:
           extensions: gd, sodium
       - run: php tests/unit.php
 
+  wordpress:
+    name: Real WordPress + Elementor (latest versions)
+    runs-on: ubuntu-latest
+    needs: [php-lint]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_sqlite, sqlite3, mbstring, gd
+      - run: bash tests/setup-wp.sh
+      - run: php tests/e2e.php
+      - if: failure()
+        run: cat wp/wp-content/debug.log 2>/dev/null || true
+
   package:
     name: Build plugin zip
     runs-on: ubuntu-latest
-    needs: [php-lint, phpcs, plugin-check, semgrep, unit]
+    needs: [php-lint, phpcs, plugin-check, semgrep, unit, wordpress]
     steps:
       - uses: actions/checkout@v4
       - run: bash build.sh

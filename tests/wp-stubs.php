@@ -81,6 +81,7 @@ function wp_parse_url( $u ) { return parse_url( $u ); }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function wpautop( $s ) { return '<p>' . $s . '</p>'; }
 function __( $s, $d = '' ) { return $s; }
+function wp_date( $f, $ts = null ) { return gmdate( $f, $ts ?? time() ); }
 // Mocked GitHub release downloads for the updater.
 function wp_safe_remote_get( $url, $args = array() ) {
 	$GLOBALS['T']['http'][] = 'SAFE ' . $url;

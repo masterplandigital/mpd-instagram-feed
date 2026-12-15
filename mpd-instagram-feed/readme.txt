@@ -1,7 +1,7 @@
 === Masterplan Instagram Feed ===
 Requires at least: 6.3
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 Tested up to: 7.2
 License: GPL-2.0-or-later
 
@@ -12,7 +12,7 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 == What it does ==
 
 * Fetches the latest posts every hour through the Instagram API with Instagram Login. If Instagram is unavailable, the last good posts stay on the page.
-* Renews the access token automatically every few days, so it never reaches its 60-day expiry. If renewal keeps failing close to expiry, the site admin gets an email and a dashboard notice.
+* Renews the access token automatically every few days, so it never reaches its 60-day expiry. If renewal keeps failing close to expiry, or the feed can't fetch new posts for over a day, the site admin gets an email and a dashboard notice.
 * Saves resized copies of the images (640px) in wp-content/uploads/mpd-instagram-feed. Pages load them from your own server, so visitors' browsers never contact Instagram.
 * Grid or carousel layout. The carousel swipes on phones, has arrows, optional autoplay with a pause button, and pauses on hover.
 * Pin posts to the top (they stay even when newer posts arrive) and hide posts you don't want on the website.
@@ -35,6 +35,9 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 [mpd_instagram_feed layout="carousel" count="12" columns="4" arrows="yes" autoplay="5"]
 
 == Changelog ==
+
+= 1.1.1 =
+* Emails the site admin (at most every 3 days) when the feed hasn't been able to fetch new posts for over a day.
 
 = 1.1.0 =
 * Carousel layout with arrows, swipe, optional autoplay and a pause button.
