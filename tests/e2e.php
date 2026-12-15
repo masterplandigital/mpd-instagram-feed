@@ -127,6 +127,11 @@ check( 'IGAA-mock-renewed' === MPDIF_Feed::token(), 'daily cron renews the token
 do_action( 'mpdif_refresh_feed' );
 check( '' === MPDIF_Feed::data()['error'], 'hourly cron fetches again' );
 
+echo "== Unified Login token\n";
+MPDIF_Feed::disconnect();
+$profile = MPDIF_Feed::connect( 'EAA-mock-unified' );
+check( ! is_wp_error( $profile ) && 'facebook' === MPDIF_Feed::token_meta()['mode'] && 12 === count( MPDIF_Feed::data()['items'] ), 'EAA token connects through graph.facebook.com and fetches posts' );
+
 echo "== Uninstall\n";
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	define( 'WP_UNINSTALL_PLUGIN', 'mpd-instagram-feed/mpd-instagram-feed.php' );

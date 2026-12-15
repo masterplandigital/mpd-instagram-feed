@@ -11,7 +11,7 @@ define( 'HARNESS_UPLOADS', HARNESS_TMP . '/uploads' );
 $GLOBALS['T'] = array(
 	'options' => array(), 'autoload' => array(), 'transients' => array(), 'cron' => array(),
 	'actions' => array(), 'shortcodes' => array(), 'http' => array(), 'mail' => array(),
-	'purges' => 0, 'can' => false, 'api_mode' => 'ok', 'media_set' => 'a', 'scripts' => array(), 'site_transients' => array(), 'release' => array(),
+	'purges' => 0, 'can' => false, 'api_mode' => 'ok', 'media_set' => 'a', 'scripts' => array(), 'site_transients' => array(), 'release' => array(), 'fb_assigned' => 'yes',
 );
 
 class WP_Error {
@@ -115,8 +115,14 @@ function wp_remote_get( $url, $args = array() ) {
 	$GLOBALS['T']['http'][] = $url;
 	$p = parse_url( $url );
 	parse_str( $p['query'] ?? '', $q );
+	if ( 'temp' === $GLOBALS['T']['api_mode'] ) {
+		return array( 'code' => 500, 'body' => json_encode( array( 'error' => array( 'message' => 'An unexpected error has occurred. Please retry your request later.', 'type' => 'OAuthException', 'code' => 2 ) ) ) );
+	}
 	if ( 'error' === $GLOBALS['T']['api_mode'] ) {
 		return array( 'code' => 400, 'body' => json_encode( array( 'error' => array( 'message' => 'Error validating access token: Session has expired.', 'type' => 'OAuthException', 'code' => 190 ) ) ) );
+	}
+	if ( 'graph.facebook.com' === $p['host'] ) {
+		return harness_facebook( $p['path'], $q );
 	}
 	if ( 'graph.instagram.com' !== $p['host'] ) {
 		return new WP_Error( 'http', 'unexpected host ' . $p['host'] );
@@ -134,6 +140,34 @@ function wp_remote_get( $url, $args = array() ) {
 		$body = array( 'error' => array( 'message' => 'Unknown path ' . $path, 'code' => 100 ) );
 	}
 	return array( 'code' => 200, 'body' => json_encode( $body ) );
+}
+// Unified Login (graph.facebook.com): account found via /me/assigned_instagram_accounts, or via a Page.
+function harness_facebook( $path, $q ) {
+	$ig = '17841400000000001';
+	if ( 'error190' === $GLOBALS['T']['api_mode'] ) {
+		return array( 'code' => 400, 'body' => json_encode( array( 'error' => array( 'message' => 'Error validating access token: The session has been invalidated.', 'type' => 'OAuthException', 'code' => 190 ) ) ) );
+	}
+	if ( '/me/assigned_instagram_accounts' === $path ) {
+		$mode = $GLOBALS['T']['fb_assigned'];
+		if ( 'error' === $mode ) {
+			return array( 'code' => 400, 'body' => json_encode( array( 'error' => array( 'message' => 'Unsupported get request.', 'code' => 100 ) ) ) );
+		}
+		return array( 'code' => 200, 'body' => json_encode( array( 'data' => 'yes' === $mode ? array( array( 'id' => $ig ) ) : array() ) ) );
+	}
+	if ( '/me/accounts' === $path ) {
+		$data = 'none' === $GLOBALS['T']['fb_assigned'] ? array( array( 'id' => '55' ) ) : array( array( 'id' => '55', 'instagram_business_account' => array( 'id' => $ig ) ) );
+		return array( 'code' => 200, 'body' => json_encode( array( 'data' => $data ) ) );
+	}
+	if ( '/' . $ig === $path ) {
+		return array( 'code' => 200, 'body' => json_encode( array( 'id' => $ig, 'username' => 'masterplandigitaluk', 'name' => 'Masterplan Digital', 'profile_picture_url' => 'https://cdn.test/src-avatar.jpg' ) ) );
+	}
+	if ( '/' . $ig . '/media' === $path ) {
+		return array( 'code' => 200, 'body' => json_encode( array( 'data' => array_slice( harness_media(), 0, (int) $q['limit'] ) ) ) );
+	}
+	if ( preg_match( '#^/(\d+)/children$#', $path ) ) {
+		return array( 'code' => 200, 'body' => json_encode( array( 'data' => array( array( 'id' => '9', 'media_type' => 'IMAGE', 'media_url' => 'https://cdn.test/src-2.jpg' ) ) ) ) );
+	}
+	return array( 'code' => 400, 'body' => json_encode( array( 'error' => array( 'message' => 'Unknown path ' . $path, 'code' => 100 ) ) ) );
 }
 function wp_remote_retrieve_response_code( $r ) { return $r['code']; }
 function wp_remote_retrieve_body( $r ) { return $r['body']; }

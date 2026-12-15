@@ -29,9 +29,9 @@ bash build.sh
 
 ## How it works
 
-1. **Connecting.** An admin pastes a long-lived Instagram User access token (from the Meta App Dashboard) into Settings › Instagram Feed. The plugin checks it against `graph.instagram.com/me` and stores it in a non-autoloaded option. It is never printed on the website.
+1. **Connecting.** An admin pastes the access token from the Meta App Dashboard into Settings › Instagram Feed. Tokens from new apps (Instagram API with Unified Login, starting `EAA`) are used on `graph.facebook.com`: the plugin finds the account through `/me/assigned_instagram_accounts` (or a Facebook Page's `instagram_business_account`) and then reads `/{ig-user-id}` and `/{ig-user-id}/media`. Tokens from older apps (Instagram API with Instagram Login, starting `IGAA`) are used on `graph.instagram.com/me`. The token is stored in a non-autoloaded option and is never printed on the website.
 2. **Fetching.** An hourly WP-Cron job reads `/me/media`, downloads each image, resizes it to 640px and saves it in `wp-content/uploads/mpd-instagram-feed/`. Pages only ever load those local copies.
-3. **Token upkeep.** A daily job renews the token through `/refresh_access_token` every 5 days (or when fewer than 14 days are left). If renewal fails with fewer than 10 days to go, the site admin gets an email (at most every 3 days) and a dashboard notice.
+3. **Token upkeep.** Unified Login business tokens don't expire by default, so there is nothing to renew. For older Instagram Login tokens, a daily job renews the token through `/refresh_access_token` every 5 days (or when fewer than 14 days are left); if renewal fails with fewer than 10 days to go, the site admin gets an email (at most every 3 days) and a dashboard notice. If Meta reports a token as invalid (error 190), the admin is emailed straight away.
 4. **Alerts.** If the feed can't fetch new posts for over a day, the site admin gets an email (at most every 3 days) and a dashboard notice.
 5. **Page cache.** When the visible posts change, the plugin clears WP Rocket, LiteSpeed Cache or WP Super Cache.
 

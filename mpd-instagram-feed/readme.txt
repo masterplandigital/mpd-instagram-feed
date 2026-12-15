@@ -1,7 +1,7 @@
 === Masterplan Instagram Feed ===
 Requires at least: 6.3
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 Tested up to: 7.2
 License: GPL-2.0-or-later
 
@@ -11,8 +11,8 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 
 == What it does ==
 
-* Fetches the latest posts every hour through the Instagram API with Instagram Login. If Instagram is unavailable, the last good posts stay on the page.
-* Renews the access token automatically every few days, so it never reaches its 60-day expiry. If renewal keeps failing close to expiry, or the feed can't fetch new posts for over a day, the site admin gets an email and a dashboard notice.
+* Fetches the latest posts every hour through Meta's official Instagram API. Works with tokens from new Meta apps (Instagram API with Unified Login, graph.facebook.com, tokens starting EAA) and from older apps (Instagram API with Instagram Login, graph.instagram.com, tokens starting IGAA). If Instagram is unavailable, the last good posts stay on the page.
+* Unified Login business tokens don't expire. Older Instagram Login tokens are renewed automatically every few days, so they never reach their 60-day expiry. If Meta stops accepting a token, the site admin is emailed straight away. If renewal keeps failing close to expiry, or the feed can't fetch new posts for over a day, the site admin gets an email and a dashboard notice.
 * Saves each image in two sizes (640px and 320px), as WebP where the server supports it (JPEG otherwise), in wp-content/uploads/mpd-instagram-feed. Browsers pick the size that fits, and visitors' browsers never contact Instagram. Only images are saved: for Reels and videos the plugin keeps the cover image and links to the video on Instagram. Images of posts that are no longer shown are deleted at the next hourly refresh.
 * Lazy loading by default, with a switch to load the first row straight away for a feed near the top of a page. Images have their sizes set, so the page doesn't jump while they load.
 * Grid or carousel layout. The carousel swipes on phones, has arrows, optional autoplay with a pause button, and pauses on hover.
@@ -24,7 +24,7 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 == Rolling it out to a client site ==
 
 1. The client's Instagram must be a Business or Creator account.
-2. In the Masterplan Digital Meta app, add the client's account under Instagram > API setup with Instagram business login > Generate access tokens, then generate a token.
+2. In the Masterplan Digital Meta app (Instagram use case), add the client's account as an Instagram Tester. The client accepts the invite on instagram.com in a web browser. Then click Generate token and copy it (Meta shows it only once). One app in Development mode can have up to 50 Instagram Testers.
 3. Upload the zip (Plugins > Add New > Upload, or through WP Umbrella) and activate it.
 4. Settings > Instagram Feed: paste the token and click Connect.
 5. Add the Instagram Feed widget in Elementor, or the shortcode anywhere else.
@@ -40,6 +40,10 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 All options are listed on the Settings > Instagram Feed screen.
 
 == Changelog ==
+
+= 1.3.0 =
+* Works with Meta's Instagram API with Unified Login, the only setup Meta offers new apps since November 2026 (graph.facebook.com, tokens starting EAA). The plugin finds the Instagram account the token is assigned to, or the one linked to a Facebook Page. Tokens from older Instagram Login apps keep working.
+* If Meta says a token is no longer valid, the site admin is emailed straight away instead of after a day.
 
 = 1.2.0 =
 * Images saved as WebP (JPEG where the server can't) in two sizes, 640px and 320px, so phones download smaller files.

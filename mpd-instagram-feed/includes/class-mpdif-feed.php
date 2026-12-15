@@ -67,8 +67,29 @@ class MPDIF_Feed {
 				'error'     => '',
 				'error_at'  => 0,
 				'warned_at' => 0,
+				'mode'      => '', // "facebook" (Unified Login, graph.facebook.com) or "instagram" (graph.instagram.com).
+				'ig_id'     => '', // Instagram account ID, facebook mode.
 			)
 		);
+	}
+
+	/**
+	 * Whether the stored token renews itself every 60 days (Instagram Login) rather than never expiring.
+	 *
+	 * @return bool
+	 */
+	public static function token_expires() {
+		return 'instagram' === MPDIF_API::mode_for( self::token() );
+	}
+
+	/**
+	 * API client for the stored token.
+	 *
+	 * @param string $token Token (defaults to the stored one).
+	 * @return MPDIF_API
+	 */
+	private static function api( $token = null ) {
+		return new MPDIF_API( null === $token ? self::token() : $token, self::token_meta()['ig_id'] );
 	}
 
 	/**
@@ -214,11 +235,14 @@ class MPDIF_Feed {
 			array(
 				'saved'     => $now,
 				'refreshed' => $now,
-				// Tokens generated in the App Dashboard last 60 days. Renewing resets the clock.
-				'expires'   => $now + 60 * DAY_IN_SECONDS,
+				// Instagram Login tokens last 60 days and renewing resets the clock.
+				// Unified Login business tokens don't expire by default (0 = no expiry).
+				'expires'   => 'instagram' === $api->mode() ? $now + 60 * DAY_IN_SECONDS : 0,
 				'error'     => '',
 				'error_at'  => 0,
 				'warned_at' => 0,
+				'mode'      => $api->mode(),
+				'ig_id'     => $api->ig_id(),
 			)
 		);
 
@@ -275,7 +299,7 @@ class MPDIF_Feed {
 	 * @return true|WP_Error
 	 */
 	private static function do_refresh( $token ) {
-		$api      = new MPDIF_API( $token );
+		$api      = self::api( $token );
 		$settings = self::settings();
 		$old      = self::data();
 		$cur      = self::curation();
@@ -292,15 +316,24 @@ class MPDIF_Feed {
 			$old['error']    = $media->get_error_message();
 			$old['error_at'] = $now;
 
-			// Email the site admin (at most every 3 days) once nothing new has arrived for a day.
-			$since = max( (int) $old['updated'], (int) self::token_meta()['saved'] );
-			if ( ( $now - $since ) > DAY_IN_SECONDS && ( $now - (int) $old['warned_at'] ) > 3 * DAY_IN_SECONDS ) {
+			// Email the site admin (at most every 3 days) once nothing new has arrived for a day,
+			// or straight away if Meta says the token itself is no longer valid (error 190).
+			$since   = max( (int) $old['updated'], (int) self::token_meta()['saved'] );
+			$invalid = 'mpdif_api_190' === $media->get_error_code();
+			if ( ( $invalid || ( $now - $since ) > DAY_IN_SECONDS ) && ( $now - (int) $old['warned_at'] ) > 3 * DAY_IN_SECONDS ) {
 				$old['warned_at'] = $now;
-				self::send_fetch_warning( $old['error'], $since );
+				self::send_fetch_warning( $old['error'], $since, $invalid );
 			}
 
 			self::update( 'mpdif_feed', $old );
 			return $media;
+		}
+
+		// Remember the Instagram account ID the client looked up, so it isn't looked up every hour.
+		$meta = self::token_meta();
+		if ( $api->ig_id() !== $meta['ig_id'] ) {
+			$meta['ig_id'] = $api->ig_id();
+			self::update( 'mpdif_token_meta', $meta );
 		}
 
 		if ( ! function_exists( 'download_url' ) ) {
@@ -597,8 +630,8 @@ class MPDIF_Feed {
 	 */
 	public static function maybe_refresh_token( $force = false ) {
 		$token = self::token();
-		if ( '' === $token ) {
-			return null;
+		if ( '' === $token || ! self::token_expires() ) {
+			return null; // Unified Login business tokens don't expire and have nothing to renew.
 		}
 		$meta      = self::token_meta();
 		$now       = time();
@@ -612,7 +645,7 @@ class MPDIF_Feed {
 			return null; // Not due yet.
 		}
 
-		$api    = new MPDIF_API( $token );
+		$api    = self::api( $token );
 		$result = $api->refresh_token();
 
 		if ( is_wp_error( $result ) ) {
@@ -642,18 +675,23 @@ class MPDIF_Feed {
 	/**
 	 * Email the site admin that the feed has stopped updating.
 	 *
-	 * @param string $error Error message.
-	 * @param int    $since Last successful fetch (or when the account was connected).
+	 * @param string $error   Error message.
+	 * @param int    $since   Last successful fetch (or when the account was connected).
+	 * @param bool   $invalid Meta says the token is no longer valid.
 	 */
-	private static function send_fetch_warning( $error, $since ) {
+	private static function send_fetch_warning( $error, $since, $invalid = false ) {
+		$fix = $invalid
+			? "Meta says the access token is no longer valid (for example the app was removed from the business portfolio, the Instagram password changed, or the tester invite was removed). Generate a new token in the Meta App Dashboard and paste it into Settings > Instagram Feed:\n"
+			: "Check the status and try \"Refresh feed now\" in Settings > Instagram Feed:\n";
 		wp_mail(
 			get_option( 'admin_email' ),
 			sprintf( '[%s] Instagram feed is not updating', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ),
 			sprintf(
-				"The Instagram feed on %s has not been able to fetch new posts since %s. Visitors still see the last posts it fetched.\n\nError from Instagram: %s\n\nCheck the status and try \"Refresh feed now\" in Settings > Instagram Feed:\n%s",
+				"The Instagram feed on %s has not been able to fetch new posts since %s. Visitors still see the last posts it fetched.\n\nError from Instagram: %s\n\n%s%s",
 				home_url(),
 				$since ? wp_date( 'j F Y, H:i', $since ) : 'it was connected',
 				$error,
+				$fix,
 				admin_url( 'options-general.php?page=mpd-instagram-feed' )
 			)
 		);

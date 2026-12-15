@@ -191,7 +191,7 @@ class MPDIF_Admin {
 		$days_left = ( (int) $meta['expires'] - time() ) / DAY_IN_SECONDS;
 
 		$problem = '';
-		if ( $meta['error'] && $days_left < 10 ) {
+		if ( MPDIF_Feed::token_expires() && $meta['error'] && $days_left < 10 ) {
 			$problem = sprintf( 'its access token expires in about %d days and could not be renewed automatically.', max( 0, (int) floor( $days_left ) ) );
 		} elseif ( $data['error'] && ( time() - (int) $data['updated'] ) > DAY_IN_SECONDS ) {
 			$problem = 'it has not been able to fetch new posts for over a day.';
@@ -286,8 +286,14 @@ class MPDIF_Admin {
 			self::row( 'Account', $connected ? 'Connected (no profile fetched yet)' : 'Not connected' );
 		}
 		if ( $connected ) {
-			self::row( 'Token expires', wp_date( $fmt, (int) $meta['expires'] ) . ' (' . self::when( $meta['expires'] ) . '), renews automatically every few days' );
-			self::row( 'Token last renewed', self::when( $meta['refreshed'] ) );
+			if ( MPDIF_Feed::token_expires() ) {
+				self::row( 'Connection', 'Instagram Login (older Meta apps)' );
+				self::row( 'Token expires', wp_date( $fmt, (int) $meta['expires'] ) . ' (' . self::when( $meta['expires'] ) . '), renews automatically every few days' );
+				self::row( 'Token last renewed', self::when( $meta['refreshed'] ) );
+			} else {
+				self::row( 'Connection', 'Unified Login (Meta business token)' );
+				self::row( 'Token expires', 'Doesn\'t expire. If Meta stops accepting it (for example the app was removed from the business portfolio), the site admin gets an email straight away.' );
+			}
 			if ( $meta['error'] ) {
 				self::row( 'Last renewal error', $meta['error'] . ' (' . self::when( $meta['error_at'] ) . ')', true );
 			}
@@ -308,7 +314,9 @@ class MPDIF_Admin {
 		if ( $connected ) {
 			echo '<p style="margin-top:16px">';
 			self::button_form( 'mpdif_refresh', 'Refresh feed now', 'button button-primary' );
-			self::button_form( 'mpdif_renew', 'Renew token now' );
+			if ( MPDIF_Feed::token_expires() ) {
+				self::button_form( 'mpdif_renew', 'Renew token now' );
+			}
 			self::button_form( 'mpdif_disconnect', 'Disconnect', 'button button-link-delete', 'Disconnect Instagram and delete the token, hidden/pinned choices and cached images?' );
 			echo '</p>';
 		}
@@ -320,10 +328,10 @@ class MPDIF_Admin {
 
 		// Token.
 		echo '<h2>' . esc_html( $connected ? 'Replace access token' : 'Connect an account' ) . '</h2>';
-		echo '<p style="max-width:760px">Paste a long-lived Instagram access token, generated in the Meta App Dashboard under <em>Instagram › API setup with Instagram business login › Generate access tokens</em>. The account must be an Instagram Business or Creator account. The token is stored in the database, is never shown on the website, and renews itself every few days.</p>';
+		echo '<p style="max-width:760px">Paste the access token generated in the Meta App Dashboard (Instagram use case › Generate token, after adding the account as an Instagram Tester). Both kinds work: tokens from new apps (Unified Login, starting <code>EAA</code>) and from older apps (Instagram Login, starting <code>IGAA</code>). The account must be an Instagram Business or Creator account. The token is stored in the database and is never shown on the website or on this page again.</p>';
 		echo '<form method="post" action="' . esc_url( $post_url ) . '"><input type="hidden" name="action" value="mpdif_connect">';
 		wp_nonce_field( 'mpdif_connect' );
-		echo '<input type="password" name="mpdif_token" class="large-text" style="max-width:760px" autocomplete="off" placeholder="IGAA…" required>';
+		echo '<input type="password" name="mpdif_token" class="large-text" style="max-width:760px" autocomplete="off" placeholder="EAA… or IGAA…" required>';
 		echo '<p><button type="submit" class="button button-primary">' . esc_html( $connected ? 'Replace token' : 'Connect' ) . '</button></p></form>';
 
 		// Settings.

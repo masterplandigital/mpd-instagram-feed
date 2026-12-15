@@ -35,7 +35,22 @@ add_filter(
 			);
 		}
 
-		if ( 'graph.instagram.com' !== $host ) {
+		if ( 'graph.facebook.com' === $host ) {
+			// Unified Login: same data, reached through the Instagram account ID.
+			if ( '/me/assigned_instagram_accounts' === $path ) {
+				return array(
+					'headers'  => array( 'content-type' => 'application/json' ),
+					'body'     => wp_json_encode( array( 'data' => array( array( 'id' => '178' ) ) ) ),
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'cookies'  => array(),
+					'filename' => null,
+				);
+			}
+			$path = preg_replace( '#^/178(?=/|$)#', '/me', $path );
+		} elseif ( 'graph.instagram.com' !== $host ) {
 			return $pre;
 		}
 
