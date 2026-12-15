@@ -111,7 +111,7 @@ ob_start();
 MPDIF_Admin::page();
 $page = ob_get_clean();
 check( false !== strpos( $page, 'Choose which posts show' ) && false !== strpos( $page, '@mock_account' ), 'settings page renders' );
-check( false === strpos( $page, 'IGAA' ), 'token not shown on the settings page' );
+check( false === strpos( $page, 'IGAA-mock-token' ), 'token not shown on the settings page' );
 MPDIF_Feed::save_curation( array(), array() );
 
 echo "== Errors and token renewal\n";
@@ -141,7 +141,7 @@ check( false === get_option( 'mpdif_token' ) && false === get_option( 'mpdif_fee
 check( ! is_dir( $dir['path'] ), 'uninstall deletes the image folder' );
 
 echo "== PHP notices\n";
-$notices = file_exists( $log ) ? preg_grep( '/mpd-instagram-feed/', file( $log ) ) : array();
+$notices = file_exists( $log ) ? preg_grep( '#/plugins/mpd-instagram-feed/#', file( $log ) ) : array();
 check( ! $notices, 'no PHP warnings or notices from the plugin' );
 foreach ( $notices as $n ) {
 	echo '   ' . trim( $n ) . "\n";

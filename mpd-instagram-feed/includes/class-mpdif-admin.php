@@ -65,15 +65,12 @@ class MPDIF_Admin {
 	 */
 
 	/**
-	 * Capability and nonce check.
-	 *
-	 * @param string $action Nonce action.
+	 * Stop unless the current user is an administrator. Each handler then checks its own nonce.
 	 */
-	private static function guard( $action ) {
+	private static function require_admin() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( 'You are not allowed to do that.', 403 );
 		}
-		check_admin_referer( $action );
 	}
 
 	/**
@@ -93,7 +90,8 @@ class MPDIF_Admin {
 	 * Connect / replace token.
 	 */
 	public static function handle_connect() {
-		self::guard( 'mpdif_connect' );
+		self::require_admin();
+		check_admin_referer( 'mpdif_connect' );
 		$token  = isset( $_POST['mpdif_token'] ) ? sanitize_text_field( wp_unslash( $_POST['mpdif_token'] ) ) : '';
 		$result = MPDIF_Feed::connect( $token );
 		if ( is_wp_error( $result ) ) {
@@ -111,7 +109,8 @@ class MPDIF_Admin {
 	 * Save settings.
 	 */
 	public static function handle_save() {
-		self::guard( 'mpdif_save' );
+		self::require_admin();
+		check_admin_referer( 'mpdif_save' );
 		$count = isset( $_POST['mpdif_count'] ) ? absint( $_POST['mpdif_count'] ) : 12;
 		$count = max( 1, min( 50, $count ) );
 		update_option( 'mpdif_settings', array( 'count' => $count ), false );
@@ -126,7 +125,8 @@ class MPDIF_Admin {
 	 * Save hidden / pinned posts.
 	 */
 	public static function handle_curate() {
-		self::guard( 'mpdif_curate' );
+		self::require_admin();
+		check_admin_referer( 'mpdif_curate' );
 		$hidden = isset( $_POST['mpdif_hide'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['mpdif_hide'] ) ) : array();
 		$pinned = isset( $_POST['mpdif_pin'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['mpdif_pin'] ) ) : array();
 		MPDIF_Feed::save_curation( $hidden, $pinned );
@@ -137,7 +137,8 @@ class MPDIF_Admin {
 	 * Refresh now.
 	 */
 	public static function handle_refresh() {
-		self::guard( 'mpdif_refresh' );
+		self::require_admin();
+		check_admin_referer( 'mpdif_refresh' );
 		$r = MPDIF_Feed::refresh();
 		if ( is_wp_error( $r ) ) {
 			self::done( 'error', 'Refresh failed: ' . $r->get_error_message() );
@@ -149,7 +150,8 @@ class MPDIF_Admin {
 	 * Renew token now.
 	 */
 	public static function handle_renew() {
-		self::guard( 'mpdif_renew' );
+		self::require_admin();
+		check_admin_referer( 'mpdif_renew' );
 		$r = MPDIF_Feed::maybe_refresh_token( true );
 		if ( is_wp_error( $r ) ) {
 			self::done( 'error', 'Token renewal failed: ' . $r->get_error_message() );
@@ -164,7 +166,8 @@ class MPDIF_Admin {
 	 * Disconnect.
 	 */
 	public static function handle_disconnect() {
-		self::guard( 'mpdif_disconnect' );
+		self::require_admin();
+		check_admin_referer( 'mpdif_disconnect' );
 		MPDIF_Feed::disconnect();
 		self::done( 'success', 'Disconnected. The token, hidden/pinned choices and cached images have been deleted.' );
 	}

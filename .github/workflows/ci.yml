@@ -49,7 +49,7 @@ jobs:
       - uses: wordpress/plugin-check-action@v1
         with:
           build-dir: ./mpd-instagram-feed
-          exclude-checks: "plugin_readme,plugin_updater"
+          exclude-checks: "plugin_readme,plugin_updater,trademarks" # Not listed on WordPress.org, so its naming rules don't apply.
 
   semgrep:
     name: Semgrep (PHP, JavaScript, secrets)

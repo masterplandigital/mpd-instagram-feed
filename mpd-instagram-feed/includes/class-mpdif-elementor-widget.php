@@ -446,7 +446,7 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 	protected function render() {
 		$s = $this->get_settings_for_display();
 
-		echo MPDIF_Render::feed( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every value is escaped inside MPDIF_Render.
+		$html = MPDIF_Render::feed(
 			array(
 				'count'       => isset( $s['count'] ) ? (int) $s['count'] : 8,
 				'layout'      => isset( $s['layout'] ) && 'carousel' === $s['layout'] ? 'carousel' : 'grid',
@@ -465,5 +465,7 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 				'class'       => 'mpdif--el',
 			)
 		);
+
+		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built by MPDIF_Render, which escapes every value.
 	}
 }

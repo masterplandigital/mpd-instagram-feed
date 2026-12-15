@@ -609,7 +609,7 @@ class MPDIF_Feed {
 		if ( function_exists( 'rocket_clean_domain' ) ) {
 			rocket_clean_domain(); // WP Rocket.
 		}
-		do_action( 'litespeed_purge_all' ); // LiteSpeed Cache (does nothing if not installed).
+		do_action( 'litespeed_purge_all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own purge hook (does nothing if not installed).
 		if ( function_exists( 'wp_cache_clear_cache' ) ) {
 			wp_cache_clear_cache(); // WP Super Cache.
 		}

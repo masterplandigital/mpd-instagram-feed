@@ -110,6 +110,7 @@ class MPDIF_Render {
 			'--mpdif-ratio'          => isset( self::RATIOS[ $a['ratio'] ] ) ? self::RATIOS[ $a['ratio'] ] : '1 / 1',
 			'--mpdif-header-justify' => isset( self::ALIGN[ $a['header_align'] ] ) ? self::ALIGN[ $a['header_align'] ] : 'space-between',
 		);
+
 		$colours = array(
 			'overlay'       => '--mpdif-overlay',
 			'caption_color' => '--mpdif-caption-color',
