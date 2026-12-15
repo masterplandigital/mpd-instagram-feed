@@ -59,10 +59,15 @@ check( false === $T['autoload']['mpdif_token'] && false === $T['autoload']['mpdi
 $d = MPDIF_Feed::data();
 check( 11 === count( $d['items'] ), 'items cached (video without thumbnail skipped): ' . count( $d['items'] ) );
 check( ! in_array( '1004', wp_list_pluck( $d['items'], 'id' ), true ), 'video without thumbnail skipped' );
-check( '1003' === $d['items'][2]['id'] && false !== strpos( $d['items'][2]['src'], 'mpd-instagram-feed/post-1003.jpg' ), 'carousel image came from children call' );
-check( false !== strpos( $d['items'][1]['src'], 'post-1002.jpg' ), 'video uses thumbnail' );
-$files = glob( HARNESS_UPLOADS . '/mpd-instagram-feed/*.jpg' );
-check( 12 === count( $files ), '11 post images + avatar on disk: ' . count( $files ) );
+check( '1003' === $d['items'][2]['id'] && false !== strpos( $d['items'][2]['src'], 'mpd-instagram-feed/post-1003-640.webp' ), 'carousel image came from children call' );
+check( false !== strpos( $d['items'][1]['src'], 'post-1002-640.webp' ), 'video uses thumbnail' );
+$files = glob( HARNESS_UPLOADS . '/mpd-instagram-feed/*' );
+check( 23 === count( $files ), '11 posts x 2 sizes + avatar on disk: ' . count( $files ) );
+check( count( $files ) === count( glob( HARNESS_UPLOADS . '/mpd-instagram-feed/*.webp' ) ), 'all saved as WebP' );
+$small = getimagesize( HARNESS_UPLOADS . '/mpd-instagram-feed/post-1001-320.webp' );
+check( $small && max( $small[0], $small[1] ) <= 320, 'small copy is 320px' );
+check( false !== strpos( $d['items'][0]['src_small'], 'post-1001-320.webp' ), 'small copy URL stored' );
+check( ! preg_grep( '/\.mp4/', $T['http'] ), 'videos are never downloaded (only cover images)' );
 $max = 0;
 foreach ( $files as $f ) {
 	$s   = getimagesize( $f );
@@ -154,8 +159,8 @@ update_option( 'mpdif_settings', array( 'count' => 3 ), false );
 MPDIF_Feed::save_curation( array(), array( '1010' ) );
 MPDIF_Feed::refresh();
 $ids = wp_list_pluck( MPDIF_Feed::data()['items'], 'id' );
-check( in_array( '1010', $ids, true ) && file_exists( HARNESS_UPLOADS . '/mpd-instagram-feed/post-1010.jpg' ), 'pinned post kept (with image) after dropping out of latest' );
-check( ! file_exists( HARNESS_UPLOADS . '/mpd-instagram-feed/post-1012.jpg' ), 'images of posts no longer shown are deleted' );
+check( in_array( '1010', $ids, true ) && file_exists( HARNESS_UPLOADS . '/mpd-instagram-feed/post-1010-640.webp' ), 'pinned post kept (with image) after dropping out of latest' );
+check( ! file_exists( HARNESS_UPLOADS . '/mpd-instagram-feed/post-1012-640.webp' ) && ! file_exists( HARNESS_UPLOADS . '/mpd-instagram-feed/post-1012-320.webp' ), 'images of posts no longer shown are deleted' );
 check( '1010' === MPDIF_Feed::visible_items()[0]['id'], 'kept pinned post still shown first' );
 MPDIF_Feed::save_curation( array(), array() );
 update_option( 'mpdif_settings', array( 'count' => 12 ), false );
@@ -242,6 +247,64 @@ $bbody          = json_encode( $bad );
 $T['release']['update.json']     = $bbody;
 $T['release']['update.json.sig'] = base64_encode( sodium_crypto_sign_detached( $bbody, sodium_crypto_sign_secretkey( $kp ) ) );
 check( false === MPDIF_Updater::check( false, array(), $file ), 'signed manifest pointing at another repo ignored' );
+
+echo "== Speed and styling options\n";
+$html = $sc( array( 'count' => 8, 'columns' => 4, 'columns_mobile' => 2 ) );
+check( false !== strpos( $html, '-320.webp?v=' ) && false !== strpos( $html, ' 320w, ' ) && false !== strpos( $html, ' 640w"' ), 'srcset offers 320px and 640px' );
+check( false !== strpos( $html, 'sizes="(max-width: 767px) 50vw, (max-width: 1024px) 34vw, 300px"' ), 'sizes match posts per row' );
+check( 8 === substr_count( $html, 'loading="lazy"' ) - ( false !== strpos( $html, 'mpdif__avatar' ) ? 1 : 0 ) && false === strpos( $html, 'fetchpriority' ), 'lazy by default' );
+$eager = $sc( array( 'count' => 8, 'columns' => 4, 'lazy' => 'no' ) );
+check( 4 === substr_count( $eager, 'class="mpdif__img skip-lazy"' ) && 4 === substr_count( $eager, 'mpdif__img" ' ) && 1 === substr_count( $eager, 'fetchpriority="high"' ), 'lazy off: first row loads straight away, rest lazy' );
+check( false !== strpos( $eager, 'mpdif__avatar skip-lazy' ), 'lazy off: avatar not lazy either' );
+$styled = $sc(
+	array(
+		'ratio'         => '4:5',
+		'zoom'          => 'no',
+		'header_align'  => 'center',
+		'button_bg'     => '#0b3d2e',
+		'button_color'  => 'rgba(255,255,255,0.9)',
+		'arrow_bg'      => 'var(--e-global-color-primary)',
+		'caption_color' => 'red;}body{display:none',
+		'button_radius' => '4',
+	)
+);
+check( false !== strpos( $styled, '--mpdif-ratio:4 / 5' ) && false !== strpos( $styled, '--mpdif-header-justify:center' ), 'shape and header alignment' );
+check( false !== strpos( $styled, 'mpdif--nozoom' ), 'zoom off' );
+check( false !== strpos( $styled, '--mpdif-btn-bg:#0b3d2e' ) && false !== strpos( $styled, '--mpdif-btn-color:rgba(255,255,255,0.9)' ) && false !== strpos( $styled, '--mpdif-arrow-bg:var(--e-global-color-primary)' ) && false !== strpos( $styled, '--mpdif-btn-radius:4px' ), 'colours and button radius' );
+check( false === strpos( $styled, 'display:none' ) && false === strpos( $styled, '--mpdif-caption-color' ), 'invalid colour ignored (no CSS injection)' );
+check( false === strpos( $sc( array( 'ratio' => '16:9' ) ), '16' ), 'unknown shape falls back to square' );
+
+echo "== Upgrade from 1.1 (JPEG) and JPEG fallback\n";
+$d             = MPDIF_Feed::data();
+$legacy        = $d['items'][0];
+$legacy['id']  = '9999';
+$legacy['src'] = 'https://example.test/wp-content/uploads/mpd-instagram-feed/post-9999.jpg';
+unset( $legacy['src_small'], $legacy['files'] );
+$legacy['file'] = 'post-9999.jpg';
+copy( HARNESS_TMP . '/src-0.jpg', HARNESS_UPLOADS . '/mpd-instagram-feed/post-9999.jpg' );
+copy( HARNESS_TMP . '/src-0.jpg', HARNESS_UPLOADS . '/mpd-instagram-feed/post-1001.jpg' );
+$d['items'][] = $legacy;
+update_option( 'mpdif_feed', $d, false );
+MPDIF_Feed::save_curation( array(), array( '9999' ) );
+$h = $sc( array( 'count' => 1 ) );
+check( false !== strpos( $h, 'post-9999.jpg' ) && false === strpos( $h, 'srcset' ), 'a 1.1 post (one JPEG, no srcset) still renders' );
+MPDIF_Feed::refresh();
+check( file_exists( HARNESS_UPLOADS . '/mpd-instagram-feed/post-9999.jpg' ) && ! file_exists( HARNESS_UPLOADS . '/mpd-instagram-feed/post-1001.jpg' ), 'pinned 1.1 image kept, other old JPEGs deleted' );
+MPDIF_Feed::save_curation( array(), array() );
+MPDIF_Feed::refresh();
+check( ! file_exists( HARNESS_UPLOADS . '/mpd-instagram-feed/post-9999.jpg' ), 'unpinned old JPEG deleted' );
+delete_option( 'mpdif_version' );
+$T['single'] = array();
+mpdif_maybe_upgrade();
+check( array( 'mpdif_refresh_feed' ) === $T['single'] && MPDIF_VERSION === get_option( 'mpdif_version' ), 'after an update, one background refresh is scheduled' );
+mpdif_maybe_upgrade();
+check( 1 === count( $T['single'] ), 'only once per version' );
+add_filter( 'mpdif_use_webp', '__return_false' );
+function __return_false() { return false; }
+MPDIF_Feed::disconnect();
+MPDIF_Feed::connect( 'IGAAtest' );
+check( 23 === count( glob( HARNESS_UPLOADS . '/mpd-instagram-feed/*.jpg' ) ) && ! glob( HARNESS_UPLOADS . '/mpd-instagram-feed/*.webp' ), 'servers without WebP get JPEGs' );
+$T['actions']['mpdif_use_webp'] = array();
 
 echo "== Disconnect\n";
 MPDIF_Feed::connect( 'IGAAtest' );

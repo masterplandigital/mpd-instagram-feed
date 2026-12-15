@@ -32,6 +32,7 @@ function wp_schedule_event( $t, $r, $h ) { $GLOBALS['T']['cron'][ $h ] = $t; ret
 function wp_clear_scheduled_hook( $h ) { unset( $GLOBALS['T']['cron'][ $h ] ); }
 function add_action( $h, $cb, $p = 10, $a = 1 ) { $GLOBALS['T']['actions'][ $h ][] = $cb; }
 function add_filter( $h, $cb, $p = 10, $a = 1 ) { $GLOBALS['T']['actions'][ $h ][] = $cb; }
+function apply_filters( $h, $v, ...$args ) { foreach ( $GLOBALS['T']['actions'][ $h ] ?? array() as $cb ) { $v = call_user_func_array( $cb, array_merge( array( $v ), $args ) ); } return $v; }
 function do_action( $h, ...$args ) { foreach ( $GLOBALS['T']['actions'][ $h ] ?? array() as $cb ) { call_user_func_array( $cb, $args ); } }
 function add_shortcode( $t, $cb ) { $GLOBALS['T']['shortcodes'][ $t ] = $cb; }
 function is_admin() { return false; }
@@ -154,6 +155,8 @@ class Harness_Editor {
 	function resize( $mw, $mh, $crop ) { $w = imagesx( $this->im ); $h = imagesy( $this->im ); $r = min( $mw / $w, $mh / $h ); $this->im = imagescale( $this->im, (int) round( $w * $r ), (int) round( $h * $r ) ); return true; }
 	private $q = 90;
 	function set_quality( $q ) { $this->q = $q; }
-	function save( $p, $mime ) { imagejpeg( $this->im, $p, $this->q ); return array( 'path' => $p ); }
+	function save( $p, $mime ) { 'image/webp' === $mime ? imagewebp( $this->im, $p, $this->q ) : imagejpeg( $this->im, $p, $this->q ); return array( 'path' => $p, 'mime-type' => $mime ); }
 }
+function wp_image_editor_supports( $a = array() ) { return 'image/webp' !== ( $a['mime_type'] ?? '' ) || function_exists( 'imagewebp' ); }
+function wp_schedule_single_event( $t, $h ) { $GLOBALS['T']['single'][] = $h; return true; }
 function wp_get_image_editor( $f ) { $i = @imagecreatefromstring( file_get_contents( $f ) ); return $i ? new Harness_Editor( $f ) : new WP_Error( 'img', 'bad image' ); }

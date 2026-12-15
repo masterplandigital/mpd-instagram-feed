@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Masterplan Instagram Feed
  * Description:       Shows an Instagram Business or Creator account's latest posts as a grid or carousel, using Meta's official Instagram API. Tokens renew automatically and images are cached on your own server.
- * Version:           1.1.1
+ * Version:           1.2.0
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            Masterplan Digital
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MPDIF_VERSION', '1.1.1' );
+define( 'MPDIF_VERSION', '1.2.0' );
 define( 'MPDIF_FILE', __FILE__ );
 define( 'MPDIF_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MPDIF_URL', plugin_dir_url( __FILE__ ) );
@@ -61,6 +61,20 @@ register_deactivation_hook( __FILE__, 'mpdif_deactivate' );
 
 // Re-create the schedules if something (a migration, a cron cleaner) removed them.
 add_action( 'init', 'mpdif_schedule_events' );
+
+/**
+ * After an update, re-fetch once in the background so images are rebuilt in the new format.
+ */
+function mpdif_maybe_upgrade() {
+	if ( get_option( 'mpdif_version' ) === MPDIF_VERSION ) {
+		return;
+	}
+	update_option( 'mpdif_version', MPDIF_VERSION, false );
+	if ( MPDIF_Feed::token() ) {
+		wp_schedule_single_event( time() + 30, 'mpdif_refresh_feed' );
+	}
+}
+add_action( 'init', 'mpdif_maybe_upgrade' );
 
 add_action( 'mpdif_refresh_feed', array( 'MPDIF_Feed', 'refresh' ) );
 add_action( 'mpdif_refresh_token', array( 'MPDIF_Feed', 'maybe_refresh_token' ) );

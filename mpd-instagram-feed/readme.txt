@@ -1,7 +1,7 @@
 === Masterplan Instagram Feed ===
 Requires at least: 6.3
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 Tested up to: 7.2
 License: GPL-2.0-or-later
 
@@ -13,10 +13,11 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 
 * Fetches the latest posts every hour through the Instagram API with Instagram Login. If Instagram is unavailable, the last good posts stay on the page.
 * Renews the access token automatically every few days, so it never reaches its 60-day expiry. If renewal keeps failing close to expiry, or the feed can't fetch new posts for over a day, the site admin gets an email and a dashboard notice.
-* Saves resized copies of the images (640px) in wp-content/uploads/mpd-instagram-feed. Pages load them from your own server, so visitors' browsers never contact Instagram.
+* Saves each image in two sizes (640px and 320px), as WebP where the server supports it (JPEG otherwise), in wp-content/uploads/mpd-instagram-feed. Browsers pick the size that fits, and visitors' browsers never contact Instagram. Only images are saved: for Reels and videos the plugin keeps the cover image and links to the video on Instagram. Images of posts that are no longer shown are deleted at the next hourly refresh.
+* Lazy loading by default, with a switch to load the first row straight away for a feed near the top of a page. Images have their sizes set, so the page doesn't jump while they load.
 * Grid or carousel layout. The carousel swipes on phones, has arrows, optional autoplay with a pause button, and pauses on hover.
 * Pin posts to the top (they stay even when newer posts arrive) and hide posts you don't want on the website.
-* Elementor widget ("Instagram Feed") and a [mpd_instagram_feed] shortcode.
+* Elementor widget ("Instagram Feed") with style controls for post shape (square, 4:5, 3:4), gap, corners, hover zoom, overlay and caption colours, fonts, header alignment, follow button and carousel arrows. Also a [mpd_instagram_feed] shortcode with the same options.
 * Clears the WP Rocket, LiteSpeed or WP Super Cache page cache only when the visible posts change.
 * Signed updates from GitHub: new versions appear on the Plugins screen and in WP Umbrella. Nothing installs on its own.
 
@@ -34,7 +35,17 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 
 [mpd_instagram_feed layout="carousel" count="12" columns="4" arrows="yes" autoplay="5"]
 
+[mpd_instagram_feed ratio="4:5" header_align="center" button_bg="#0b3d2e" button_color="#ffffff" zoom="no" lazy="no"]
+
+All options are listed on the Settings > Instagram Feed screen.
+
 == Changelog ==
+
+= 1.2.0 =
+* Images saved as WebP (JPEG where the server can't) in two sizes, 640px and 320px, so phones download smaller files.
+* "Lazy load images" switch: turn it off for a feed near the top of a page to load the first row straight away.
+* New style options: post shape (square, 4:5, 3:4), hover zoom on/off, caption and handle colours, fonts for captions, handle and button, header alignment, button corner radius and padding, carousel arrow colours. Shortcode colour options.
+* After updating, images are rebuilt in the background at the next refresh. Older JPEG copies are deleted.
 
 = 1.1.1 =
 * Emails the site admin (at most every 3 days) when the feed hasn't been able to fetch new posts for over a day.

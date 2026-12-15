@@ -22,6 +22,25 @@ class MPDIF_Render {
 	private static $css_printed = false;
 
 	/**
+	 * Post shapes: attribute value => CSS aspect-ratio.
+	 */
+	const RATIOS = array(
+		'1:1' => '1 / 1',
+		'4:5' => '4 / 5',
+		'3:4' => '3 / 4',
+	);
+
+	/**
+	 * Header alignment: attribute value => CSS justify-content.
+	 */
+	const ALIGN = array(
+		'between' => 'space-between',
+		'left'    => 'flex-start',
+		'center'  => 'center',
+		'right'   => 'flex-end',
+	);
+
+	/**
 	 * Register the shortcode and the carousel script.
 	 */
 	public static function init() {
@@ -39,7 +58,7 @@ class MPDIF_Render {
 	}
 
 	/**
-	 * Shortcode, e.g. [mpd_instagram_feed count="8" layout="carousel" columns="4" autoplay="5"].
+	 * Shortcode, e.g. [mpd_instagram_feed count="8" layout="carousel" columns="4" autoplay="5" ratio="4:5"].
 	 *
 	 * @param array|string $atts Attributes.
 	 * @return string
@@ -54,24 +73,66 @@ class MPDIF_Render {
 				'columns_mobile' => 2,
 				'gap'            => 8,
 				'radius'         => 0,
+				'ratio'          => '1:1',
+				'zoom'           => 'yes',
+				'lazy'           => 'yes',
 				'header'         => 'yes',
+				'header_align'   => 'between',
 				'follow_text'    => 'Follow on Instagram',
 				'captions'       => 'yes',
 				'arrows'         => 'yes',
 				'autoplay'       => 0,
+				'overlay'        => '',
+				'caption_color'  => '',
+				'handle_color'   => '',
+				'button_bg'      => '',
+				'button_color'   => '',
+				'button_radius'  => '',
+				'arrow_bg'       => '',
+				'arrow_color'    => '',
 			),
 			$atts,
 			'mpd_instagram_feed'
 		);
 
-		$style = sprintf(
-			'--mpdif-cols:%d;--mpdif-cols-tablet:%d;--mpdif-cols-mobile:%d;--mpdif-gap:%dpx;--mpdif-radius:%dpx',
+		$cols = array(
 			self::clamp( $a['columns'], 1, 8 ),
 			self::clamp( $a['columns_tablet'], 1, 8 ),
 			self::clamp( $a['columns_mobile'], 1, 8 ),
-			self::clamp( $a['gap'], 0, 60 ),
-			self::clamp( $a['radius'], 0, 60 )
 		);
+
+		$vars = array(
+			'--mpdif-cols'           => $cols[0],
+			'--mpdif-cols-tablet'    => $cols[1],
+			'--mpdif-cols-mobile'    => $cols[2],
+			'--mpdif-gap'            => self::clamp( $a['gap'], 0, 60 ) . 'px',
+			'--mpdif-radius'         => self::clamp( $a['radius'], 0, 60 ) . 'px',
+			'--mpdif-ratio'          => isset( self::RATIOS[ $a['ratio'] ] ) ? self::RATIOS[ $a['ratio'] ] : '1 / 1',
+			'--mpdif-header-justify' => isset( self::ALIGN[ $a['header_align'] ] ) ? self::ALIGN[ $a['header_align'] ] : 'space-between',
+		);
+		$colours = array(
+			'overlay'       => '--mpdif-overlay',
+			'caption_color' => '--mpdif-caption-color',
+			'handle_color'  => '--mpdif-handle-color',
+			'button_bg'     => '--mpdif-btn-bg',
+			'button_color'  => '--mpdif-btn-color',
+			'arrow_bg'      => '--mpdif-arrow-bg',
+			'arrow_color'   => '--mpdif-arrow-color',
+		);
+		foreach ( $colours as $att => $var ) {
+			$colour = self::colour( $a[ $att ] );
+			if ( '' !== $colour ) {
+				$vars[ $var ] = $colour;
+			}
+		}
+		if ( '' !== (string) $a['button_radius'] ) {
+			$vars['--mpdif-btn-radius'] = self::clamp( $a['button_radius'], 0, 999 ) . 'px';
+		}
+
+		$style = '';
+		foreach ( $vars as $var => $value ) {
+			$style .= $var . ':' . $value . ';';
+		}
 
 		return self::feed(
 			array(
@@ -82,6 +143,9 @@ class MPDIF_Render {
 				'captions'    => self::truthy( $a['captions'] ),
 				'arrows'      => self::truthy( $a['arrows'] ),
 				'autoplay'    => $a['autoplay'],
+				'zoom'        => self::truthy( $a['zoom'] ),
+				'lazy'        => self::truthy( $a['lazy'] ),
+				'cols'        => $cols,
 				'class'       => 'mpdif--sc',
 				'style'       => $style,
 			)
@@ -105,6 +169,9 @@ class MPDIF_Render {
 				'captions'    => true,
 				'arrows'      => true,
 				'autoplay'    => 0,
+				'zoom'        => true,
+				'lazy'        => true,
+				'cols'        => array( 4, 3, 2 ),
 				'class'       => '',
 				'style'       => '',
 			)
@@ -126,7 +193,18 @@ class MPDIF_Render {
 		$autoplay = $carousel ? self::clamp( $args['autoplay'], 0, 30 ) : 0;
 		$username = (string) $data['profile']['username'];
 		$profile  = '' !== $username ? 'https://www.instagram.com/' . rawurlencode( $username ) . '/' : '';
-		$classes  = trim( 'mpdif ' . ( $carousel ? 'mpdif--carousel ' : '' ) . $args['class'] );
+		$cols     = array_map( 'intval', array_values( (array) $args['cols'] ) ) + array( 4, 3, 2 );
+		$classes  = 'mpdif' . ( $carousel ? ' mpdif--carousel' : '' ) . ( $args['zoom'] ? '' : ' mpdif--nozoom' ) . ( $args['class'] ? ' ' . $args['class'] : '' );
+
+		// Image candidates: the browser picks 320px or 640px for the space each post takes up.
+		$sizes = sprintf(
+			'(max-width: 767px) %1$dvw, (max-width: 1024px) %2$dvw, %3$dpx',
+			(int) ceil( 100 / max( 1, $cols[2] ) ),
+			(int) ceil( 100 / max( 1, $cols[1] ) ),
+			(int) ceil( 1200 / max( 1, $cols[0] ) )
+		);
+		// With lazy loading off (a feed near the top of a page), the first row loads straight away.
+		$eager = $args['lazy'] ? 0 : max( 1, $cols[0] );
 
 		if ( $carousel ) {
 			wp_enqueue_script( 'mpdif-carousel' );
@@ -136,7 +214,7 @@ class MPDIF_Render {
 		$out .= '<div class="' . esc_attr( $classes ) . '"' . ( $args['style'] ? ' style="' . esc_attr( $args['style'] ) . '"' : '' ) . '>';
 
 		if ( $args['header'] && '' !== $username ) {
-			$out .= self::header( $data['profile'], $profile, (string) $args['follow_text'] );
+			$out .= self::header( $data['profile'], $profile, (string) $args['follow_text'], ! $args['lazy'] );
 		}
 
 		if ( $carousel ) {
@@ -147,8 +225,8 @@ class MPDIF_Render {
 		}
 
 		$out .= '<ul class="mpdif__grid' . ( $carousel ? ' mpdif__track' : '' ) . '" role="list">';
-		foreach ( $items as $item ) {
-			$out .= self::item( $item, $username, (bool) $args['captions'] );
+		foreach ( $items as $i => $item ) {
+			$out .= self::item( $item, $username, (bool) $args['captions'], $sizes, $i < $eager, 0 === $i && $eager );
 		}
 		$out .= '</ul>';
 
@@ -195,15 +273,16 @@ class MPDIF_Render {
 	 * @param array  $prof        Profile.
 	 * @param string $profile_url Profile URL.
 	 * @param string $follow_text Button text.
+	 * @param bool   $eager       Load the avatar straight away.
 	 * @return string
 	 */
-	private static function header( $prof, $profile_url, $follow_text ) {
+	private static function header( $prof, $profile_url, $follow_text, $eager ) {
 		$new_tab = '<span class="mpdif-sr"> (opens in a new tab)</span>';
 
 		$out  = '<div class="mpdif__header">';
 		$out .= '<a class="mpdif__profile" href="' . esc_url( $profile_url ) . '" target="_blank" rel="noopener">';
 		if ( ! empty( $prof['avatar'] ) ) {
-			$out .= '<img class="mpdif__avatar" src="' . esc_url( $prof['avatar'] ) . '" width="48" height="48" alt="" loading="lazy" decoding="async">';
+			$out .= '<img class="mpdif__avatar' . ( $eager ? ' skip-lazy' : '' ) . '" src="' . esc_url( $prof['avatar'] ) . '" width="48" height="48" alt=""' . ( $eager ? ' data-no-lazy="1"' : ' loading="lazy"' ) . ' decoding="async">';
 		}
 		$out .= '<span class="mpdif__handle">@' . esc_html( $prof['username'] ) . '</span>' . $new_tab . '</a>';
 		if ( '' !== trim( $follow_text ) ) {
@@ -219,16 +298,28 @@ class MPDIF_Render {
 	 * @param array  $item     Post.
 	 * @param string $username Account username.
 	 * @param bool   $captions Show caption on hover.
+	 * @param string $sizes    The img sizes attribute.
+	 * @param bool   $eager    Load straight away instead of lazily.
+	 * @param bool   $first    First image of an eager feed (gets high fetch priority).
 	 * @return string
 	 */
-	private static function item( $item, $username, $captions ) {
+	private static function item( $item, $username, $captions, $sizes, $eager, $first ) {
 		$caption = trim( wp_strip_all_tags( $item['caption'] ) );
 		$alt     = '' !== $caption ? wp_trim_words( $caption, 14, '…' ) : ( '' !== $username ? 'Instagram post by @' . $username : 'Instagram post' );
-		$size    = $item['w'] ? ' width="' . (int) $item['w'] . '" height="' . (int) $item['h'] . '"' : '';
+
+		$img = '<img class="mpdif__img' . ( $eager ? ' skip-lazy' : '' ) . '" src="' . esc_url( $item['src'] ) . '"';
+		if ( ! empty( $item['src_small'] ) ) {
+			$img .= ' srcset="' . esc_attr( esc_url( $item['src_small'] ) . ' 320w, ' . esc_url( $item['src'] ) . ' 640w' ) . '" sizes="' . esc_attr( $sizes ) . '"';
+		}
+		if ( ! empty( $item['w'] ) ) {
+			$img .= ' width="' . (int) $item['w'] . '" height="' . (int) $item['h'] . '"';
+		}
+		$img .= ' alt="' . esc_attr( $alt ) . '"';
+		$img .= $eager ? ' data-no-lazy="1"' . ( $first ? ' fetchpriority="high"' : '' ) : ' loading="lazy"';
+		$img .= ' decoding="async">';
 
 		$out  = '<li class="mpdif__item mpdif__item--' . esc_attr( strtolower( $item['type'] ) ) . '">';
-		$out .= '<a class="mpdif__link" href="' . esc_url( $item['permalink'] ) . '" target="_blank" rel="noopener">';
-		$out .= '<img class="mpdif__img" src="' . esc_url( $item['src'] ) . '"' . $size . ' alt="' . esc_attr( $alt ) . '" loading="lazy" decoding="async">';
+		$out .= '<a class="mpdif__link" href="' . esc_url( $item['permalink'] ) . '" target="_blank" rel="noopener">' . $img;
 		if ( 'CAROUSEL_ALBUM' === $item['type'] ) {
 			$out .= '<span class="mpdif__badge" aria-hidden="true">' . self::icon( 'album' ) . '</span>';
 		} elseif ( 'VIDEO' === $item['type'] ) {
@@ -260,7 +351,9 @@ class MPDIF_Render {
 	}
 
 	/**
-	 * Small stylesheet, returned once per page. Inherits fonts and Elementor global colours where present.
+	 * Small stylesheet, returned once per page. Every colour, size and shape is a CSS variable,
+	 * set by the shortcode attributes or the Elementor widget's controls.
+	 * Inherits fonts and Elementor global colours where present.
 	 *
 	 * @return string
 	 */
@@ -271,27 +364,29 @@ class MPDIF_Render {
 		self::$css_printed = true;
 
 		$css = '
-.mpdif{--mpdif-cols:4;--mpdif-c:var(--mpdif-cols);--mpdif-gap:8px;--mpdif-radius:0px;--mpdif-overlay:rgba(0,0,0,.62);--mpdif-btn-bg:var(--e-global-color-primary,#111);--mpdif-btn-color:#fff}
-.mpdif__header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
-.mpdif__profile{display:inline-flex;align-items:center;gap:12px;color:inherit;text-decoration:none;font-weight:600}
+.mpdif{--mpdif-cols:4;--mpdif-c:var(--mpdif-cols);--mpdif-gap:8px;--mpdif-radius:0px;--mpdif-ratio:1/1;--mpdif-zoom:1.04;--mpdif-overlay:rgba(0,0,0,.62);--mpdif-caption-color:#fff;--mpdif-handle-color:inherit;--mpdif-header-justify:space-between;--mpdif-btn-bg:var(--e-global-color-primary,#111);--mpdif-btn-color:#fff;--mpdif-btn-radius:999px;--mpdif-arrow-bg:#fff;--mpdif-arrow-color:#111}
+.mpdif--nozoom{--mpdif-zoom:1}
+.mpdif__header{display:flex;flex-wrap:wrap;align-items:center;justify-content:var(--mpdif-header-justify);gap:12px 20px;margin:0 0 16px}
+.mpdif__profile{display:inline-flex;align-items:center;gap:12px;color:var(--mpdif-handle-color);text-decoration:none;font-weight:600}
+.mpdif__handle{color:inherit}
 .mpdif__avatar{width:48px;height:48px;border-radius:50%;object-fit:cover}
-.mpdif__follow{display:inline-block;padding:.65em 1.2em;border-radius:999px;background:var(--mpdif-btn-bg);color:var(--mpdif-btn-color);text-decoration:none;font-weight:600;font-size:.95em;line-height:1.2;transition:opacity .2s}
-.mpdif__follow:hover{opacity:.85;color:var(--mpdif-btn-color)}
+.mpdif__follow{display:inline-block;padding:.65em 1.2em;border-radius:var(--mpdif-btn-radius);background:var(--mpdif-btn-bg);color:var(--mpdif-btn-color);text-decoration:none;font-weight:600;font-size:.95em;line-height:1.2;transition:opacity .2s}
+.mpdif__follow:hover,.mpdif__follow:focus{opacity:.85;color:var(--mpdif-btn-color)}
 .mpdif__grid{display:grid;grid-template-columns:repeat(var(--mpdif-c),minmax(0,1fr));gap:var(--mpdif-gap);list-style:none;margin:0;padding:0}
 .mpdif__item{margin:0;padding:0;list-style:none}
-.mpdif__link{position:relative;display:block;aspect-ratio:1/1;overflow:hidden;border-radius:var(--mpdif-radius);background:#eee;color:#fff}
+.mpdif__link{position:relative;display:block;aspect-ratio:var(--mpdif-ratio);overflow:hidden;border-radius:var(--mpdif-radius);background:#eee;color:#fff}
 .mpdif__img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .4s ease}
 .mpdif__badge{position:absolute;top:8px;right:8px;display:flex;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
-.mpdif__overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:var(--mpdif-overlay);opacity:0;transition:opacity .25s ease}
+.mpdif__overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:var(--mpdif-overlay);color:var(--mpdif-caption-color);opacity:0;transition:opacity .25s ease}
 .mpdif__caption{font-size:14px;line-height:1.4;text-align:center;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .mpdif__link:hover .mpdif__overlay,.mpdif__link:focus-visible .mpdif__overlay{opacity:1}
-.mpdif__link:hover .mpdif__img,.mpdif__link:focus-visible .mpdif__img{transform:scale(1.04)}
+.mpdif__link:hover .mpdif__img,.mpdif__link:focus-visible .mpdif__img{transform:scale(var(--mpdif-zoom))}
 .mpdif a:focus-visible,.mpdif button:focus-visible{outline:3px solid var(--e-global-color-accent,#2271b1);outline-offset:2px}
 .mpdif__carousel{position:relative}
 .mpdif--carousel .mpdif__track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;overscroll-behavior-x:contain}
 .mpdif--carousel .mpdif__track::-webkit-scrollbar{display:none}
 .mpdif--carousel .mpdif__item{flex:0 0 calc((100% - (var(--mpdif-c) - 1) * var(--mpdif-gap)) / var(--mpdif-c));scroll-snap-align:start}
-.mpdif__nav,.mpdif__pause{position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;background:#fff;color:#111;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;transition:opacity .2s}
+.mpdif__nav,.mpdif__pause{position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;background:var(--mpdif-arrow-bg);color:var(--mpdif-arrow-color);box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;transition:opacity .2s}
 .mpdif__nav{top:50%;width:42px;height:42px;transform:translateY(-50%)}
 .mpdif__nav--prev{left:10px}.mpdif__nav--next{right:10px}
 .mpdif__nav:disabled{opacity:0;pointer-events:none}
@@ -303,9 +398,23 @@ class MPDIF_Render {
 @media (max-width:1024px){.mpdif.mpdif--sc{--mpdif-c:var(--mpdif-cols-tablet,3)}}
 @media (max-width:767px){.mpdif.mpdif--sc{--mpdif-c:var(--mpdif-cols-mobile,2)}.mpdif__caption{font-size:12px;-webkit-line-clamp:4}.mpdif__nav{width:36px;height:36px}}
 @media (hover:none){.mpdif__overlay{display:none}}
-@media (prefers-reduced-motion:reduce){.mpdif__img,.mpdif__overlay{transition:none}.mpdif__link:hover .mpdif__img{transform:none}.mpdif--carousel .mpdif__track{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){.mpdif__img,.mpdif__overlay{transition:none}.mpdif{--mpdif-zoom:1}.mpdif--carousel .mpdif__track{scroll-behavior:auto}}
 ';
 		return '<style id="mpdif-css">' . trim( $css ) . '</style>';
+	}
+
+	/**
+	 * Accept only plain colour values for shortcode colour attributes (hex, rgb/rgba, hsl/hsla or an Elementor global colour variable).
+	 *
+	 * @param string $v Value.
+	 * @return string Colour, or '' if not a recognised colour.
+	 */
+	private static function colour( $v ) {
+		$v = trim( (string) $v );
+		if ( preg_match( '/^#[0-9a-f]{3,8}$/i', $v ) || preg_match( '/^(rgb|hsl)a?\([0-9.,%\s\/]+\)$/i', $v ) || preg_match( '/^var\(--e-global-color-[a-z0-9_-]+\)$/i', $v ) ) {
+			return $v;
+		}
+		return '';
 	}
 
 	/**

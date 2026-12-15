@@ -44,22 +44,24 @@ check( ! is_wp_error( $profile ) && 'mock_account' === $profile['username'], 'co
 $data = MPDIF_Feed::data();
 check( 12 === count( $data['items'] ), '12 posts cached: ' . count( $data['items'] ) );
 $dir   = MPDIF_Feed::cache_dir();
-$files = glob( $dir['path'] . '/*.jpg' );
-check( 13 === count( $files ), '12 images + avatar saved in uploads: ' . count( $files ) );
+$files = glob( $dir['path'] . '/*' );
+$ext   = wp_image_editor_supports( array( 'mime_type' => 'image/webp' ) ) ? 'webp' : 'jpg';
+check( 25 === count( $files ), '12 posts x 2 sizes + avatar saved in uploads: ' . count( $files ) );
+check( count( $files ) === count( glob( $dir['path'] . '/*.' . $ext ) ), 'all saved as ' . $ext );
 $max = 0;
 foreach ( $files as $f ) {
 	$s   = wp_getimagesize( $f );
 	$max = max( $max, $s[0], $s[1] );
 }
 check( $max > 0 && $max <= 640, 'WordPress image editor resized to <= 640px (max ' . $max . ')' );
-check( false !== strpos( $data['items'][4]['src'], 'post-5005.jpg' ) && 'VIDEO' === $data['items'][4]['type'], 'video stored with its thumbnail' );
+check( false !== strpos( $data['items'][4]['src'], 'post-5005-640.' . $ext ) && 'VIDEO' === $data['items'][4]['type'], 'video stored with its thumbnail' );
 $total = array_sum( array_map( 'filesize', $files ) );
 echo '   cache folder size: ' . round( $total / 1024 ) . " KB\n";
 
 echo "== Old images removed\n";
 update_option( 'mpdif_settings', array( 'count' => 9 ), false );
 MPDIF_Feed::refresh();
-check( 10 === count( glob( $dir['path'] . '/*.jpg' ) ), 'lowering to 9 posts leaves 9 images + avatar' );
+check( 19 === count( glob( $dir['path'] . '/*' ) ), 'lowering to 9 posts leaves 9 x 2 images + avatar' );
 update_option( 'mpdif_settings', array( 'count' => 12 ), false );
 MPDIF_Feed::refresh();
 
@@ -68,6 +70,9 @@ $grid = do_shortcode( '[mpd_instagram_feed count="8" columns="4"]' );
 check( 8 === substr_count( $grid, 'class="mpdif__item' ), 'grid shows 8 posts' );
 check( false === strpos( $grid, '<b>' ) && false !== strpos( $grid, '&amp;' ), 'caption HTML stripped and escaped' );
 check( false === strpos( $grid, 'IGAA' ) && false === strpos( $grid, 'cdn.mock.test' ), 'no token or Instagram URLs on the page' );
+check( false !== strpos( $grid, ' 320w, ' ) && false !== strpos( $grid, 'loading="lazy"' ), 'srcset and lazy loading' );
+$styled = do_shortcode( '[mpd_instagram_feed ratio="4:5" lazy="no" button_bg="#0b3d2e"]' );
+check( false !== strpos( $styled, '--mpdif-ratio:4 / 5' ) && false !== strpos( $styled, 'fetchpriority="high"' ) && false !== strpos( $styled, '--mpdif-btn-bg:#0b3d2e' ), 'styling and eager loading options' );
 $car = do_shortcode( '[mpd_instagram_feed layout="carousel" autoplay="5"]' );
 check( false !== strpos( $car, 'mpdif__track' ) && false !== strpos( $car, 'data-autoplay="5"' ), 'carousel markup' );
 check( wp_script_is( 'mpdif-carousel', 'enqueued' ), 'carousel script enqueued' );

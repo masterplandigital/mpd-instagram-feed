@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Elementor\Controls_Manager;
+use Elementor\Group_Control_Typography;
 use Elementor\Widget_Base;
 
 /**
@@ -173,8 +174,21 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 			)
 		);
 
+		$this->add_control(
+			'lazy',
+			array(
+				'label'        => 'Lazy load images',
+				'type'         => Controls_Manager::SWITCHER,
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'separator'    => 'before',
+				'description'  => 'Leave on unless the feed is near the top of the page. Off loads the first row straight away, which is better for speed scores there.',
+			)
+		);
+
 		$this->end_controls_section();
 
+		/* Style: posts ------------------------------------------------- */
 		$this->start_controls_section(
 			'section_style',
 			array(
@@ -183,16 +197,36 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 			)
 		);
 
+		$this->add_control(
+			'ratio',
+			array(
+				'label'     => 'Post shape',
+				'type'      => Controls_Manager::SELECT,
+				'default'   => '1 / 1',
+				'options'   => array(
+					'1 / 1' => 'Square (1:1)',
+					'4 / 5' => 'Portrait (4:5)',
+					'3 / 4' => 'Tall portrait (3:4), like Instagram\'s profile grid',
+				),
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-ratio: {{VALUE}};' ),
+			)
+		);
+
 		$this->add_responsive_control(
 			'gap',
 			array(
 				'label'      => 'Gap',
 				'type'       => Controls_Manager::SLIDER,
-				'size_units' => array( 'px' ),
+				'size_units' => array( 'px', 'rem' ),
 				'range'      => array(
-					'px' => array(
+					'px'  => array(
 						'min' => 0,
 						'max' => 60,
+					),
+					'rem' => array(
+						'min'  => 0,
+						'max'  => 4,
+						'step' => 0.1,
 					),
 				),
 				'default'    => array(
@@ -224,31 +258,182 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 		);
 
 		$this->add_control(
+			'zoom',
+			array(
+				'label'        => 'Zoom on hover',
+				'type'         => Controls_Manager::SWITCHER,
+				'return_value' => 'yes',
+				'default'      => 'yes',
+			)
+		);
+
+		$this->add_control(
 			'overlay',
 			array(
 				'label'     => 'Hover overlay colour',
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-overlay: {{VALUE}};' ),
+				'separator' => 'before',
+			)
+		);
+
+		$this->add_control(
+			'caption_color',
+			array(
+				'label'     => 'Caption text colour',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-caption-color: {{VALUE}};' ),
+			)
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			array(
+				'name'     => 'caption_typography',
+				'label'    => 'Caption typography',
+				'selector' => '{{WRAPPER}} .mpdif__caption',
+			)
+		);
+
+		$this->end_controls_section();
+
+		/* Style: header ------------------------------------------------ */
+		$this->start_controls_section(
+			'section_style_header',
+			array(
+				'label'     => 'Profile header',
+				'tab'       => Controls_Manager::TAB_STYLE,
+				'condition' => array( 'header' => 'yes' ),
+			)
+		);
+
+		$this->add_responsive_control(
+			'header_align',
+			array(
+				'label'     => 'Alignment',
+				'type'      => Controls_Manager::CHOOSE,
+				'options'   => array(
+					'flex-start'    => array(
+						'title' => 'Left',
+						'icon'  => 'eicon-text-align-left',
+					),
+					'center'        => array(
+						'title' => 'Centre',
+						'icon'  => 'eicon-text-align-center',
+					),
+					'flex-end'      => array(
+						'title' => 'Right',
+						'icon'  => 'eicon-text-align-right',
+					),
+					'space-between' => array(
+						'title' => 'Spread (handle left, button right)',
+						'icon'  => 'eicon-text-align-justify',
+					),
+				),
+				'default'   => 'space-between',
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-header-justify: {{VALUE}};' ),
+			)
+		);
+
+		$this->add_control(
+			'handle_color',
+			array(
+				'label'     => 'Handle colour',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-handle-color: {{VALUE}};' ),
+			)
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			array(
+				'name'     => 'handle_typography',
+				'label'    => 'Handle typography',
+				'selector' => '{{WRAPPER}} .mpdif__handle',
 			)
 		);
 
 		$this->add_control(
 			'btn_bg',
 			array(
-				'label'     => 'Follow button background',
+				'label'     => 'Button background',
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-bg: {{VALUE}};' ),
-				'condition' => array( 'header' => 'yes' ),
+				'separator' => 'before',
 			)
 		);
 
 		$this->add_control(
 			'btn_color',
 			array(
-				'label'     => 'Follow button text colour',
+				'label'     => 'Button text colour',
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-color: {{VALUE}};' ),
-				'condition' => array( 'header' => 'yes' ),
+			)
+		);
+
+		$this->add_control(
+			'btn_radius',
+			array(
+				'label'      => 'Button corner radius',
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => array( 'px' ),
+				'range'      => array(
+					'px' => array(
+						'min' => 0,
+						'max' => 60,
+					),
+				),
+				'selectors'  => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-radius: {{SIZE}}{{UNIT}};' ),
+			)
+		);
+
+		$this->add_responsive_control(
+			'btn_padding',
+			array(
+				'label'      => 'Button padding',
+				'type'       => Controls_Manager::DIMENSIONS,
+				'size_units' => array( 'px', 'em', 'rem' ),
+				'selectors'  => array( '{{WRAPPER}} .mpdif__follow' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};' ),
+			)
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			array(
+				'name'     => 'btn_typography',
+				'label'    => 'Button typography',
+				'selector' => '{{WRAPPER}} .mpdif__follow',
+			)
+		);
+
+		$this->end_controls_section();
+
+		/* Style: carousel arrows ---------------------------------------- */
+		$this->start_controls_section(
+			'section_style_arrows',
+			array(
+				'label'     => 'Carousel arrows',
+				'tab'       => Controls_Manager::TAB_STYLE,
+				'condition' => array( 'layout' => 'carousel' ),
+			)
+		);
+
+		$this->add_control(
+			'arrow_bg',
+			array(
+				'label'     => 'Arrow background',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-arrow-bg: {{VALUE}};' ),
+			)
+		);
+
+		$this->add_control(
+			'arrow_color',
+			array(
+				'label'     => 'Arrow colour',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-arrow-color: {{VALUE}};' ),
 			)
 		);
 
@@ -270,6 +455,13 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 				'captions'    => isset( $s['captions'] ) && 'yes' === $s['captions'],
 				'arrows'      => isset( $s['arrows'] ) && 'yes' === $s['arrows'],
 				'autoplay'    => isset( $s['autoplay'] ) ? (int) $s['autoplay'] : 0,
+				'zoom'        => ! isset( $s['zoom'] ) || 'yes' === $s['zoom'],
+				'lazy'        => ! isset( $s['lazy'] ) || 'yes' === $s['lazy'],
+				'cols'        => array(
+					! empty( $s['columns'] ) ? (int) $s['columns'] : 4,
+					! empty( $s['columns_tablet'] ) ? (int) $s['columns_tablet'] : 3,
+					! empty( $s['columns_mobile'] ) ? (int) $s['columns_mobile'] : 2,
+				),
 				'class'       => 'mpdif--el',
 			)
 		);

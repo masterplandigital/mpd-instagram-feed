@@ -337,11 +337,16 @@ class MPDIF_Admin {
 
 		// Usage.
 		echo '<h2>Adding the feed to a page</h2>';
-		echo '<p><strong>Elementor:</strong> search the widget panel for <em>Instagram Feed</em>. Choose Grid or Carousel; posts per row, gap, corners and colours are in the widget\'s settings.</p>';
+		echo '<p><strong>Elementor:</strong> search the widget panel for <em>Instagram Feed</em>. The Content tab has the layout, number of posts, posts per row and lazy loading; the Style tab has post shape, gap, corners, hover zoom, colours, fonts, header alignment, button and arrow styling.</p>';
 		echo '<p><strong>Anywhere else:</strong> use the shortcode</p>';
 		echo '<p><code>[mpd_instagram_feed]</code></p>';
-		echo '<p><code>[mpd_instagram_feed count="8" columns="4" columns_tablet="3" columns_mobile="2" gap="8" radius="6" header="yes" follow_text="Follow us" captions="yes"]</code></p>';
-		echo '<p><code>[mpd_instagram_feed layout="carousel" count="12" columns="4" arrows="yes" autoplay="5"]</code></p>';
+		echo '<p><code>[mpd_instagram_feed count="8" columns="4" columns_tablet="3" columns_mobile="2" gap="8" radius="6" ratio="4:5" header_align="center" follow_text="Follow us" button_bg="#0b3d2e" button_color="#ffffff"]</code></p>';
+		echo '<p><code>[mpd_instagram_feed layout="carousel" count="12" columns="4" arrows="yes" autoplay="5" arrow_bg="#0b3d2e" arrow_color="#ffffff" zoom="no"]</code></p>';
+		echo '<details style="max-width:760px"><summary>All shortcode options</summary><p>';
+		echo 'Layout: <code>layout</code> (grid, carousel), <code>count</code>, <code>columns</code>, <code>columns_tablet</code>, <code>columns_mobile</code>, <code>gap</code> (px), <code>radius</code> (px), <code>ratio</code> (1:1, 4:5, 3:4), <code>zoom</code> (yes, no), <code>captions</code> (yes, no), <code>lazy</code> (yes, no: use no for a feed near the top of the page), <code>arrows</code> (yes, no), <code>autoplay</code> (seconds, 0 = off).<br>';
+		echo 'Header: <code>header</code> (yes, no), <code>header_align</code> (between, left, center, right), <code>follow_text</code> (empty hides the button), <code>button_radius</code> (px).<br>';
+		echo 'Colours (hex such as #0b3d2e, rgb()/rgba(), or an Elementor global such as var(--e-global-color-primary)): <code>overlay</code>, <code>caption_color</code>, <code>handle_color</code>, <code>button_bg</code>, <code>button_color</code>, <code>arrow_bg</code>, <code>arrow_color</code>.';
+		echo '</p></details>';
 		echo '</div>';
 	}
 
@@ -373,7 +378,7 @@ class MPDIF_Admin {
 			);
 
 			echo '<div class="mpdif-adm-card' . ( $hidden ? ' is-hidden' : '' ) . '">';
-			echo '<a href="' . esc_url( $item['permalink'] ) . '" target="_blank" rel="noopener"><img src="' . esc_url( $item['src'] ) . '" alt="" loading="lazy"></a>';
+			echo '<a href="' . esc_url( $item['permalink'] ) . '" target="_blank" rel="noopener"><img src="' . esc_url( ! empty( $item['src_small'] ) ? $item['src_small'] : $item['src'] ) . '" alt="" loading="lazy"></a>';
 			echo '<div class="mpdif-adm-body">';
 			echo '<p class="mpdif-adm-cap">' . esc_html( '' !== $caption ? wp_trim_words( $caption, 12, '…' ) : '(no caption)' ) . '</p>';
 			echo '<div>' . esc_html( $date );

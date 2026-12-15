@@ -21,9 +21,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class MPDIF_Feed {
 
-	const IMAGE_MAX  = 640; // Longest side of cached post images, in px.
-	const AVATAR_MAX = 150;
-	const LOCK       = 'mpdif_refresh_lock';
+	const IMAGE_MAX   = 640; // Longest side of cached post images, in px.
+	const IMAGE_SMALL = 320; // Smaller copy for phones and narrow columns.
+	const AVATAR_MAX  = 150;
+	const LOCK        = 'mpdif_refresh_lock';
 
 	/*
 	 * ---------------------------------------------------------------------
@@ -315,9 +316,7 @@ class MPDIF_Feed {
 				continue;
 			}
 			$items[] = $item;
-			if ( ! empty( $item['file'] ) ) {
-				$keep[] = $item['file'];
-			}
+			$keep    = array_merge( $keep, self::item_files( $item ) );
 		}
 
 		// A pinned post stays even after newer posts push it out of the latest few.
@@ -325,9 +324,7 @@ class MPDIF_Feed {
 		foreach ( $old['items'] as $item ) {
 			if ( in_array( $item['id'], $cur['pinned'], true ) && ! in_array( $item['id'], $new_ids, true ) ) {
 				$items[] = $item;
-				if ( ! empty( $item['file'] ) ) {
-					$keep[] = $item['file'];
-				}
+				$keep    = array_merge( $keep, self::item_files( $item ) );
 			}
 		}
 
@@ -338,10 +335,10 @@ class MPDIF_Feed {
 			'avatar'   => '',
 		);
 		if ( ! empty( $profile['profile_picture_url'] ) ) {
-			$cached = self::cache_image( $profile['profile_picture_url'], 'avatar.jpg', self::AVATAR_MAX, 7 * DAY_IN_SECONDS );
+			$cached = self::cache_set( $profile['profile_picture_url'], 'avatar', array( self::AVATAR_MAX ), 7 * DAY_IN_SECONDS );
 			if ( $cached ) {
-				$prof['avatar'] = $cached['url'];
-				$keep[]         = 'avatar.jpg';
+				$prof['avatar'] = $cached['urls'][ self::AVATAR_MAX ];
+				$keep           = array_merge( $keep, $cached['files'] );
 			}
 		}
 
@@ -408,8 +405,7 @@ class MPDIF_Feed {
 		}
 
 		$id     = preg_replace( '/[^0-9A-Za-z_]/', '', (string) $m['id'] );
-		$file   = 'post-' . $id . '.jpg';
-		$cached = self::cache_image( $remote, $file, self::IMAGE_MAX );
+		$cached = self::cache_set( $remote, 'post-' . $id, array( self::IMAGE_MAX, self::IMAGE_SMALL ) );
 
 		return array(
 			'id'        => $id,
@@ -417,11 +413,25 @@ class MPDIF_Feed {
 			'caption'   => isset( $m['caption'] ) ? (string) $m['caption'] : '',
 			'permalink' => esc_url_raw( $m['permalink'] ),
 			'timestamp' => isset( $m['timestamp'] ) ? (string) $m['timestamp'] : '',
-			'src'       => $cached ? $cached['url'] : esc_url_raw( $remote ),
+			'src'       => $cached ? $cached['urls'][ self::IMAGE_MAX ] : esc_url_raw( $remote ),
+			'src_small' => $cached ? $cached['urls'][ self::IMAGE_SMALL ] : '',
 			'w'         => $cached ? $cached['w'] : 0,
 			'h'         => $cached ? $cached['h'] : 0,
-			'file'      => $cached ? $file : '',
+			'files'     => $cached ? $cached['files'] : array(),
 		);
+	}
+
+	/**
+	 * Cached file names of a post (also understands posts cached by version 1.1).
+	 *
+	 * @param array $item Post.
+	 * @return string[]
+	 */
+	private static function item_files( $item ) {
+		if ( ! empty( $item['files'] ) ) {
+			return (array) $item['files'];
+		}
+		return ! empty( $item['file'] ) ? array( $item['file'] ) : array();
 	}
 
 	/*
@@ -446,62 +456,99 @@ class MPDIF_Feed {
 	}
 
 	/**
-	 * Download, shrink and save one image. Reuses an existing file unless it is older than $max_age.
+	 * Whether this server can save WebP images. Falls back to JPEG when it can't.
 	 *
-	 * @param string $remote   Image URL.
-	 * @param string $file     File name.
-	 * @param int    $max_side Longest side in px.
-	 * @param int    $max_age  Re-download after this many seconds (0 = never).
-	 * @return array|null array( url, w, h ).
+	 * @return bool
 	 */
-	private static function cache_image( $remote, $file, $max_side, $max_age = 0 ) {
+	private static function webp() {
+		$ok = function_exists( 'wp_image_editor_supports' ) && wp_image_editor_supports( array( 'mime_type' => 'image/webp' ) );
+		return (bool) apply_filters( 'mpdif_use_webp', $ok );
+	}
+
+	/**
+	 * Download one image and save it at each size (WebP where supported, otherwise JPEG).
+	 * Videos are never downloaded: callers pass a video's cover image.
+	 * Existing files are reused unless they are older than $max_age.
+	 *
+	 * @param string $remote  Image URL.
+	 * @param string $base    File name without size or extension, e.g. "post-123".
+	 * @param int[]  $sizes   Longest side of each copy, in px.
+	 * @param int    $max_age Re-download after this many seconds (0 = never).
+	 * @return array|null array( urls => array( size => url ), files => string[], w, h ) with w/h of the first size.
+	 */
+	private static function cache_set( $remote, $base, array $sizes, $max_age = 0 ) {
 		$dir = self::cache_dir();
 		if ( ! wp_mkdir_p( $dir['path'] ) ) {
 			return null;
 		}
-		$path = $dir['path'] . '/' . $file;
+		$ext   = self::webp() ? 'webp' : 'jpg';
+		$mime  = 'webp' === $ext ? 'image/webp' : 'image/jpeg';
+		$paths = array();
+		foreach ( $sizes as $size ) {
+			$paths[ $size ] = $dir['path'] . '/' . $base . '-' . $size . '.' . $ext;
+		}
 
-		$fresh = file_exists( $path ) && ( ! $max_age || ( time() - filemtime( $path ) ) < $max_age );
-		if ( ! $fresh ) {
-			$tmp = download_url( $remote, 30 );
-			if ( is_wp_error( $tmp ) ) {
-				return file_exists( $path ) ? self::image_info( $path, $dir['url'] . '/' . $file ) : null;
+		$fresh = true;
+		foreach ( $paths as $path ) {
+			if ( ! file_exists( $path ) || ( $max_age && ( time() - filemtime( $path ) ) >= $max_age ) ) {
+				$fresh = false;
 			}
+		}
+		if ( $fresh ) {
+			return self::set_info( $paths, $dir['url'] );
+		}
 
+		$tmp = download_url( $remote, 30 );
+		if ( is_wp_error( $tmp ) ) {
+			return self::set_info( $paths, $dir['url'] ); // Older copies, if there are any.
+		}
+
+		foreach ( $paths as $size => $path ) {
+			// Each size is made from the original, for the sharpest result.
 			$editor = wp_get_image_editor( $tmp );
 			if ( is_wp_error( $editor ) ) {
 				wp_delete_file( $tmp );
 				return null;
 			}
-			$size = $editor->get_size();
-			if ( $size['width'] > $max_side || $size['height'] > $max_side ) {
-				$editor->resize( $max_side, $max_side, false );
+			$dims = $editor->get_size();
+			if ( $dims['width'] > $size || $dims['height'] > $size ) {
+				$editor->resize( $size, $size, false );
 			}
-			$editor->set_quality( 82 );
-			$saved = $editor->save( $path, 'image/jpeg' );
-			wp_delete_file( $tmp );
-
+			$editor->set_quality( 'webp' === $ext ? 78 : 82 );
+			$saved = $editor->save( $path, $mime );
 			if ( is_wp_error( $saved ) ) {
+				wp_delete_file( $tmp );
 				return null;
 			}
 		}
+		wp_delete_file( $tmp );
 
-		return self::image_info( $path, $dir['url'] . '/' . $file . '?v=' . filemtime( $path ) );
+		return self::set_info( $paths, $dir['url'] );
 	}
 
 	/**
-	 * URL and size of a cached image.
+	 * URLs, file names and size of a cached set, or null if any file is missing.
 	 *
-	 * @param string $path File path.
-	 * @param string $url  File URL.
-	 * @return array
+	 * @param array  $paths    Size => file path.
+	 * @param string $base_url Cache folder URL.
+	 * @return array|null
 	 */
-	private static function image_info( $path, $url ) {
-		$size = wp_getimagesize( $path );
+	private static function set_info( $paths, $base_url ) {
+		$urls  = array();
+		$files = array();
+		foreach ( $paths as $size => $path ) {
+			if ( ! file_exists( $path ) ) {
+				return null;
+			}
+			$files[]       = basename( $path );
+			$urls[ $size ] = $base_url . '/' . basename( $path ) . '?v=' . filemtime( $path );
+		}
+		$dims = wp_getimagesize( reset( $paths ) );
 		return array(
-			'url' => $url,
-			'w'   => $size ? (int) $size[0] : 0,
-			'h'   => $size ? (int) $size[1] : 0,
+			'urls'  => $urls,
+			'files' => $files,
+			'w'     => $dims ? (int) $dims[0] : 0,
+			'h'     => $dims ? (int) $dims[1] : 0,
 		);
 	}
 
@@ -515,8 +562,8 @@ class MPDIF_Feed {
 		if ( ! is_dir( $dir['path'] ) ) {
 			return;
 		}
-		foreach ( (array) glob( $dir['path'] . '/*.jpg' ) as $f ) {
-			if ( $f && ! in_array( basename( $f ), $keep, true ) ) {
+		foreach ( (array) glob( $dir['path'] . '/*' ) as $f ) {
+			if ( $f && is_file( $f ) && preg_match( '/\.(jpe?g|webp)$/i', $f ) && ! in_array( basename( $f ), $keep, true ) ) {
 				wp_delete_file( $f );
 			}
 		}
