@@ -275,6 +275,14 @@ check( false !== strpos( $styled, '--mpdif-btn-bg:#0b3d2e' ) && false !== strpos
 check( false === strpos( $styled, 'display:none' ) && false === strpos( $styled, '--mpdif-caption-color' ), 'invalid colour ignored (no CSS injection)' );
 check( false === strpos( $sc( array( 'ratio' => '16:9' ) ), '16' ), 'unknown shape falls back to square' );
 
+echo "== Header\n";
+$hdr = $sc( array( 'count' => 1, 'button_bg_hover' => '#0b1645', 'button_border' => '#0b1645' ) );
+check( false !== strpos( $hdr, '<span class="mpdif__name">Masterplan Digital</span><span class="mpdif__handle">@masterplandigitaluk</span>' ) && false !== strpos( $hdr, 'mpdif__names--both' ), 'name shown above handle' );
+check( false !== strpos( $hdr, '--mpdif-btn-bg-hover:#0b1645;--mpdif-btn-hover-opacity:1;' ) && false !== strpos( $hdr, '--mpdif-btn-border:#0b1645' ), 'hover and border colours' );
+$noname = $sc( array( 'count' => 1, 'name' => 'no' ) );
+check( false === strpos( $noname, 'class="mpdif__name"' ) && false === strpos( $noname, 'mpdif__names--both' ), 'name can be turned off' );
+check( false === strpos( $hdr . $noname, 'font-size:14px' ) && false === strpos( $hdr . $noname, 'font-size:12px' ), 'no px font sizes in the stylesheet' );
+
 echo "== Upgrade from 1.1 (JPEG) and JPEG fallback\n";
 $d             = MPDIF_Feed::data();
 $legacy        = $d['items'][0];

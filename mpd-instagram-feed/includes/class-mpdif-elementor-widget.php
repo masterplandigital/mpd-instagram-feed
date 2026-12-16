@@ -154,6 +154,17 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 		);
 
 		$this->add_control(
+			'header_name',
+			array(
+				'label'        => 'Show account name',
+				'type'         => Controls_Manager::SWITCHER,
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'condition'    => array( 'header' => 'yes' ),
+			)
+		);
+
+		$this->add_control(
 			'follow_text',
 			array(
 				'label'       => 'Follow button text',
@@ -336,6 +347,62 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 		);
 
 		$this->add_control(
+			'avatar_size',
+			array(
+				'label'      => 'Profile picture size',
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => array( 'px' ),
+				'range'      => array(
+					'px' => array(
+						'min' => 24,
+						'max' => 120,
+					),
+				),
+				'selectors'  => array( '{{WRAPPER}} .mpdif' => '--mpdif-avatar: {{SIZE}}{{UNIT}};' ),
+			)
+		);
+
+		$this->add_responsive_control(
+			'header_gap',
+			array(
+				'label'      => 'Space below header',
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => array( 'px', 'rem' ),
+				'range'      => array(
+					'px'  => array(
+						'min' => 0,
+						'max' => 80,
+					),
+					'rem' => array(
+						'min'  => 0,
+						'max'  => 5,
+						'step' => 0.25,
+					),
+				),
+				'selectors'  => array( '{{WRAPPER}} .mpdif' => '--mpdif-header-gap: {{SIZE}}{{UNIT}};' ),
+			)
+		);
+
+		$this->add_control(
+			'name_color',
+			array(
+				'label'     => 'Name colour',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-name-color: {{VALUE}};' ),
+			)
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			array(
+				'name'      => 'name_typography',
+				'label'     => 'Name typography',
+				'selector'  => '{{WRAPPER}} .mpdif__name',
+				'condition' => array( 'header_name' => 'yes' ),
+			)
+		);
+
+		$this->add_control(
 			'handle_color',
 			array(
 				'label'     => 'Handle colour',
@@ -354,28 +421,110 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 		);
 
 		$this->add_control(
+			'btn_heading',
+			array(
+				'label'     => 'Follow button',
+				'type'      => Controls_Manager::HEADING,
+				'separator' => 'before',
+			)
+		);
+
+		$this->add_group_control(
+			Group_Control_Typography::get_type(),
+			array(
+				'name'     => 'btn_typography',
+				'label'    => 'Button typography',
+				'selector' => '{{WRAPPER}} .mpdif__follow',
+			)
+		);
+
+		$this->start_controls_tabs( 'btn_tabs' );
+
+		$this->start_controls_tab( 'btn_tab_normal', array( 'label' => 'Normal' ) );
+
+		$this->add_control(
 			'btn_bg',
 			array(
-				'label'     => 'Button background',
+				'label'     => 'Background',
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-bg: {{VALUE}};' ),
-				'separator' => 'before',
 			)
 		);
 
 		$this->add_control(
 			'btn_color',
 			array(
-				'label'     => 'Button text colour',
+				'label'     => 'Text colour',
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-color: {{VALUE}};' ),
 			)
 		);
 
 		$this->add_control(
+			'btn_border',
+			array(
+				'label'     => 'Border colour',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-border: {{VALUE}};' ),
+			)
+		);
+
+		$this->end_controls_tab();
+
+		$this->start_controls_tab( 'btn_tab_hover', array( 'label' => 'Hover' ) );
+
+		$this->add_control(
+			'btn_bg_hover',
+			array(
+				'label'     => 'Background',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-bg-hover: {{VALUE}}; --mpdif-btn-hover-opacity: 1;' ),
+			)
+		);
+
+		$this->add_control(
+			'btn_color_hover',
+			array(
+				'label'     => 'Text colour',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-color-hover: {{VALUE}}; --mpdif-btn-hover-opacity: 1;' ),
+			)
+		);
+
+		$this->add_control(
+			'btn_border_hover',
+			array(
+				'label'     => 'Border colour',
+				'type'      => Controls_Manager::COLOR,
+				'selectors' => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-border-hover: {{VALUE}}; --mpdif-btn-hover-opacity: 1;' ),
+			)
+		);
+
+		$this->end_controls_tab();
+
+		$this->end_controls_tabs();
+
+		$this->add_control(
+			'btn_border_width',
+			array(
+				'label'      => 'Border width',
+				'type'       => Controls_Manager::SLIDER,
+				'size_units' => array( 'px' ),
+				'range'      => array(
+					'px' => array(
+						'min' => 0,
+						'max' => 6,
+					),
+				),
+				'separator'  => 'before',
+				'selectors'  => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-border-width: {{SIZE}}{{UNIT}};' ),
+			)
+		);
+
+		$this->add_control(
 			'btn_radius',
 			array(
-				'label'      => 'Button corner radius',
+				'label'      => 'Corner radius',
 				'type'       => Controls_Manager::SLIDER,
 				'size_units' => array( 'px' ),
 				'range'      => array(
@@ -391,19 +540,10 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 		$this->add_responsive_control(
 			'btn_padding',
 			array(
-				'label'      => 'Button padding',
+				'label'      => 'Padding',
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => array( 'px', 'em', 'rem' ),
-				'selectors'  => array( '{{WRAPPER}} .mpdif__follow' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};' ),
-			)
-		);
-
-		$this->add_group_control(
-			Group_Control_Typography::get_type(),
-			array(
-				'name'     => 'btn_typography',
-				'label'    => 'Button typography',
-				'selector' => '{{WRAPPER}} .mpdif__follow',
+				'selectors'  => array( '{{WRAPPER}} .mpdif' => '--mpdif-btn-padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};' ),
 			)
 		);
 
@@ -451,6 +591,7 @@ class MPDIF_Elementor_Widget extends Widget_Base {
 				'count'       => isset( $s['count'] ) ? (int) $s['count'] : 8,
 				'layout'      => isset( $s['layout'] ) && 'carousel' === $s['layout'] ? 'carousel' : 'grid',
 				'header'      => isset( $s['header'] ) && 'yes' === $s['header'],
+				'name'        => ! isset( $s['header_name'] ) || 'yes' === $s['header_name'],
 				'follow_text' => isset( $s['follow_text'] ) ? $s['follow_text'] : '',
 				'captions'    => isset( $s['captions'] ) && 'yes' === $s['captions'],
 				'arrows'      => isset( $s['arrows'] ) && 'yes' === $s['arrows'],

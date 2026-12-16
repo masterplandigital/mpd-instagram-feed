@@ -1,7 +1,7 @@
 === Masterplan Instagram Feed ===
 Requires at least: 6.3
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 Tested up to: 7.2
 License: GPL-2.0-or-later
 
@@ -40,6 +40,12 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 All options are listed on the Settings > Instagram Feed screen.
 
 == Changelog ==
+
+= 1.3.1 =
+* Fixed: a theme's link colours (such as Elementor's site-wide link colour) could override the follow button and handle colours, hiding the button text.
+* Header can show the account name above the @handle, with name colour and font controls.
+* Follow button: normal and hover colours for background, text and border, border width, corner radius, padding and font. Profile picture size and space below the header are adjustable.
+* Caption text sizes are now in rem.
 
 = 1.3.0 =
 * Works with Meta's Instagram API with Unified Login, the only setup Meta offers new apps since November 2026 (graph.facebook.com, tokens starting EAA). The plugin finds the Instagram account the token is assigned to, or the one linked to a Facebook Page. Tokens from older Instagram Login apps keep working.

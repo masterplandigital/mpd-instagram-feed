@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Masterplan Instagram Feed
  * Description:       Shows an Instagram Business or Creator account's latest posts as a grid or carousel, using Meta's official Instagram API. Tokens renew automatically and images are cached on your own server.
- * Version:           1.3.0
+ * Version:           1.3.1
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            Masterplan Digital
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MPDIF_VERSION', '1.3.0' );
+define( 'MPDIF_VERSION', '1.3.1' );
 define( 'MPDIF_FILE', __FILE__ );
 define( 'MPDIF_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MPDIF_URL', plugin_dir_url( __FILE__ ) );

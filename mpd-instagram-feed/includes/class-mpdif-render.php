@@ -66,30 +66,34 @@ class MPDIF_Render {
 	public static function shortcode( $atts ) {
 		$a = shortcode_atts(
 			array(
-				'count'          => '',
-				'layout'         => 'grid',
-				'columns'        => 4,
-				'columns_tablet' => 3,
-				'columns_mobile' => 2,
-				'gap'            => 8,
-				'radius'         => 0,
-				'ratio'          => '1:1',
-				'zoom'           => 'yes',
-				'lazy'           => 'yes',
-				'header'         => 'yes',
-				'header_align'   => 'between',
-				'follow_text'    => 'Follow on Instagram',
-				'captions'       => 'yes',
-				'arrows'         => 'yes',
-				'autoplay'       => 0,
-				'overlay'        => '',
-				'caption_color'  => '',
-				'handle_color'   => '',
-				'button_bg'      => '',
-				'button_color'   => '',
-				'button_radius'  => '',
-				'arrow_bg'       => '',
-				'arrow_color'    => '',
+				'count'              => '',
+				'layout'             => 'grid',
+				'columns'            => 4,
+				'columns_tablet'     => 3,
+				'columns_mobile'     => 2,
+				'gap'                => 8,
+				'radius'             => 0,
+				'ratio'              => '1:1',
+				'zoom'               => 'yes',
+				'lazy'               => 'yes',
+				'header'             => 'yes',
+				'name'               => 'yes',
+				'header_align'       => 'between',
+				'follow_text'        => 'Follow on Instagram',
+				'captions'           => 'yes',
+				'arrows'             => 'yes',
+				'autoplay'           => 0,
+				'overlay'            => '',
+				'caption_color'      => '',
+				'handle_color'       => '',
+				'button_bg'          => '',
+				'button_color'       => '',
+				'button_border'      => '',
+				'button_bg_hover'    => '',
+				'button_color_hover' => '',
+				'button_radius'      => '',
+				'arrow_bg'           => '',
+				'arrow_color'        => '',
 			),
 			$atts,
 			'mpd_instagram_feed'
@@ -117,6 +121,7 @@ class MPDIF_Render {
 			'handle_color'  => '--mpdif-handle-color',
 			'button_bg'     => '--mpdif-btn-bg',
 			'button_color'  => '--mpdif-btn-color',
+			'button_border' => '--mpdif-btn-border',
 			'arrow_bg'      => '--mpdif-arrow-bg',
 			'arrow_color'   => '--mpdif-arrow-color',
 		);
@@ -124,6 +129,18 @@ class MPDIF_Render {
 			$colour = self::colour( $a[ $att ] );
 			if ( '' !== $colour ) {
 				$vars[ $var ] = $colour;
+			}
+		}
+		$hover = array(
+			'button_bg_hover'    => '--mpdif-btn-bg-hover',
+			'button_color_hover' => '--mpdif-btn-color-hover',
+		);
+		foreach ( $hover as $att => $var ) {
+			$colour = self::colour( $a[ $att ] );
+			if ( '' !== $colour ) {
+				$vars[ $var ] = $colour;
+				// A chosen hover colour replaces the default fade.
+				$vars['--mpdif-btn-hover-opacity'] = '1';
 			}
 		}
 		if ( '' !== (string) $a['button_radius'] ) {
@@ -140,6 +157,7 @@ class MPDIF_Render {
 				'count'       => $a['count'],
 				'layout'      => $a['layout'],
 				'header'      => self::truthy( $a['header'] ),
+				'name'        => self::truthy( $a['name'] ),
 				'follow_text' => $a['follow_text'],
 				'captions'    => self::truthy( $a['captions'] ),
 				'arrows'      => self::truthy( $a['arrows'] ),
@@ -166,6 +184,7 @@ class MPDIF_Render {
 				'count'       => '',
 				'layout'      => 'grid',
 				'header'      => true,
+				'name'        => true,
 				'follow_text' => 'Follow on Instagram',
 				'captions'    => true,
 				'arrows'      => true,
@@ -215,7 +234,7 @@ class MPDIF_Render {
 		$out .= '<div class="' . esc_attr( $classes ) . '"' . ( $args['style'] ? ' style="' . esc_attr( $args['style'] ) . '"' : '' ) . '>';
 
 		if ( $args['header'] && '' !== $username ) {
-			$out .= self::header( $data['profile'], $profile, (string) $args['follow_text'], ! $args['lazy'] );
+			$out .= self::header( $data['profile'], $profile, (string) $args['follow_text'], ! $args['lazy'], (bool) $args['name'] );
 		}
 
 		if ( $carousel ) {
@@ -275,17 +294,23 @@ class MPDIF_Render {
 	 * @param string $profile_url Profile URL.
 	 * @param string $follow_text Button text.
 	 * @param bool   $eager       Load the avatar straight away.
+	 * @param bool   $show_name   Show the account name above the handle.
 	 * @return string
 	 */
-	private static function header( $prof, $profile_url, $follow_text, $eager ) {
+	private static function header( $prof, $profile_url, $follow_text, $eager, $show_name = true ) {
 		$new_tab = '<span class="mpdif-sr"> (opens in a new tab)</span>';
+		$name    = $show_name && ! empty( $prof['name'] ) ? (string) $prof['name'] : '';
 
 		$out  = '<div class="mpdif__header">';
 		$out .= '<a class="mpdif__profile" href="' . esc_url( $profile_url ) . '" target="_blank" rel="noopener">';
 		if ( ! empty( $prof['avatar'] ) ) {
-			$out .= '<img class="mpdif__avatar' . ( $eager ? ' skip-lazy' : '' ) . '" src="' . esc_url( $prof['avatar'] ) . '" width="48" height="48" alt=""' . ( $eager ? ' data-no-lazy="1"' : ' loading="lazy"' ) . ' decoding="async">';
+			$out .= '<img class="mpdif__avatar' . ( $eager ? ' skip-lazy' : '' ) . '" src="' . esc_url( $prof['avatar'] ) . '" width="150" height="150" alt=""' . ( $eager ? ' data-no-lazy="1"' : ' loading="lazy"' ) . ' decoding="async">';
 		}
-		$out .= '<span class="mpdif__handle">@' . esc_html( $prof['username'] ) . '</span>' . $new_tab . '</a>';
+		$out .= '<span class="mpdif__names' . ( '' !== $name ? ' mpdif__names--both' : '' ) . '">';
+		if ( '' !== $name ) {
+			$out .= '<span class="mpdif__name">' . esc_html( $name ) . '</span>';
+		}
+		$out .= '<span class="mpdif__handle">@' . esc_html( $prof['username'] ) . '</span></span>' . $new_tab . '</a>';
 		if ( '' !== trim( $follow_text ) ) {
 			$out .= '<a class="mpdif__follow" href="' . esc_url( $profile_url ) . '" target="_blank" rel="noopener">' . esc_html( $follow_text ) . $new_tab . '</a>';
 		}
@@ -365,21 +390,30 @@ class MPDIF_Render {
 		self::$css_printed = true;
 
 		$css = '
-.mpdif{--mpdif-cols:4;--mpdif-c:var(--mpdif-cols);--mpdif-gap:8px;--mpdif-radius:0px;--mpdif-ratio:1/1;--mpdif-zoom:1.04;--mpdif-overlay:rgba(0,0,0,.62);--mpdif-caption-color:#fff;--mpdif-handle-color:inherit;--mpdif-header-justify:space-between;--mpdif-btn-bg:var(--e-global-color-primary,#111);--mpdif-btn-color:#fff;--mpdif-btn-radius:999px;--mpdif-arrow-bg:#fff;--mpdif-arrow-color:#111}
+.mpdif{--mpdif-cols:4;--mpdif-c:var(--mpdif-cols);--mpdif-gap:8px;--mpdif-radius:0px;--mpdif-ratio:1/1;--mpdif-zoom:1.04;--mpdif-overlay:rgba(0,0,0,.62);--mpdif-caption-color:#fff;--mpdif-name-color:inherit;--mpdif-handle-color:inherit;--mpdif-header-justify:space-between;--mpdif-header-gap:1rem;--mpdif-avatar:48px;--mpdif-btn-bg:var(--e-global-color-primary,#111);--mpdif-btn-color:#fff;--mpdif-btn-border:var(--mpdif-btn-bg);--mpdif-btn-border-width:2px;--mpdif-btn-bg-hover:var(--mpdif-btn-bg);--mpdif-btn-color-hover:var(--mpdif-btn-color);--mpdif-btn-border-hover:var(--mpdif-btn-border);--mpdif-btn-hover-opacity:.85;--mpdif-btn-radius:999px;--mpdif-btn-padding:.75em 1.5em;--mpdif-arrow-bg:#fff;--mpdif-arrow-color:#111}
 .mpdif--nozoom{--mpdif-zoom:1}
-.mpdif__header{display:flex;flex-wrap:wrap;align-items:center;justify-content:var(--mpdif-header-justify);gap:12px 20px;margin:0 0 16px}
-.mpdif__profile{display:inline-flex;align-items:center;gap:12px;color:var(--mpdif-handle-color);text-decoration:none;font-weight:600}
-.mpdif__handle{color:inherit}
-.mpdif__avatar{width:48px;height:48px;border-radius:50%;object-fit:cover}
-.mpdif__follow{display:inline-block;padding:.65em 1.2em;border-radius:var(--mpdif-btn-radius);background:var(--mpdif-btn-bg);color:var(--mpdif-btn-color);text-decoration:none;font-weight:600;font-size:.95em;line-height:1.2;transition:opacity .2s}
-.mpdif__follow:hover,.mpdif__follow:focus{opacity:.85;color:var(--mpdif-btn-color)}
+/* Header: fonts use low-specificity rules so Elementor typography controls win; colours and layout use
+   higher specificity so a theme link colour (such as .elementor-kit-1 a) cannot override them. */
+.mpdif .mpdif__header{display:flex;flex-wrap:wrap;align-items:center;justify-content:var(--mpdif-header-justify);gap:.75rem 1.25rem;margin:0 0 var(--mpdif-header-gap)}
+.mpdif .mpdif__header a.mpdif__profile,.mpdif .mpdif__header a.mpdif__profile:visited,.mpdif .mpdif__header a.mpdif__profile:hover,.mpdif .mpdif__header a.mpdif__profile:focus{display:inline-flex;align-items:center;gap:.75em;color:var(--mpdif-handle-color);text-decoration:none}
+.mpdif__names{display:flex;flex-direction:column;gap:.125em}
+.mpdif__name{font-weight:600;font-size:1.0625rem;line-height:1.3}
+.mpdif__handle{font-weight:600;line-height:1.3}
+.mpdif__names--both .mpdif__handle{font-weight:400;font-size:.9375rem}
+.mpdif .mpdif__header .mpdif__name{color:var(--mpdif-name-color)}
+.mpdif .mpdif__header .mpdif__handle{color:var(--mpdif-handle-color)}
+.mpdif .mpdif__header a.mpdif__profile:hover .mpdif__handle{text-decoration:underline;text-underline-offset:.2em}
+.mpdif .mpdif__header .mpdif__avatar{width:var(--mpdif-avatar);height:var(--mpdif-avatar);border-radius:50%;object-fit:cover;flex:none}
+.mpdif__follow{font-weight:600;font-size:1rem;line-height:1.2}
+.mpdif .mpdif__header a.mpdif__follow,.mpdif .mpdif__header a.mpdif__follow:visited{display:inline-block;padding:var(--mpdif-btn-padding);border:var(--mpdif-btn-border-width) solid var(--mpdif-btn-border);border-radius:var(--mpdif-btn-radius);background:var(--mpdif-btn-bg);color:var(--mpdif-btn-color);text-decoration:none;transition:background-color .2s,color .2s,border-color .2s,opacity .2s}
+.mpdif .mpdif__header a.mpdif__follow:hover,.mpdif .mpdif__header a.mpdif__follow:focus-visible{background:var(--mpdif-btn-bg-hover);color:var(--mpdif-btn-color-hover);border-color:var(--mpdif-btn-border-hover);opacity:var(--mpdif-btn-hover-opacity)}
 .mpdif__grid{display:grid;grid-template-columns:repeat(var(--mpdif-c),minmax(0,1fr));gap:var(--mpdif-gap);list-style:none;margin:0;padding:0}
 .mpdif__item{margin:0;padding:0;list-style:none}
 .mpdif__link{position:relative;display:block;aspect-ratio:var(--mpdif-ratio);overflow:hidden;border-radius:var(--mpdif-radius);background:#eee;color:#fff}
 .mpdif__img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .4s ease}
 .mpdif__badge{position:absolute;top:8px;right:8px;display:flex;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .mpdif__overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:var(--mpdif-overlay);color:var(--mpdif-caption-color);opacity:0;transition:opacity .25s ease}
-.mpdif__caption{font-size:14px;line-height:1.4;text-align:center;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.mpdif__caption{font-size:.875rem;line-height:1.4;text-align:center;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .mpdif__link:hover .mpdif__overlay,.mpdif__link:focus-visible .mpdif__overlay{opacity:1}
 .mpdif__link:hover .mpdif__img,.mpdif__link:focus-visible .mpdif__img{transform:scale(var(--mpdif-zoom))}
 .mpdif a:focus-visible,.mpdif button:focus-visible{outline:3px solid var(--e-global-color-accent,#2271b1);outline-offset:2px}
@@ -397,7 +431,7 @@ class MPDIF_Render {
 .mpdif__pause[aria-pressed="true"] .mpdif-i--play{display:block}
 .mpdif-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media (max-width:1024px){.mpdif.mpdif--sc{--mpdif-c:var(--mpdif-cols-tablet,3)}}
-@media (max-width:767px){.mpdif.mpdif--sc{--mpdif-c:var(--mpdif-cols-mobile,2)}.mpdif__caption{font-size:12px;-webkit-line-clamp:4}.mpdif__nav{width:36px;height:36px}}
+@media (max-width:767px){.mpdif.mpdif--sc{--mpdif-c:var(--mpdif-cols-mobile,2)}.mpdif__caption{font-size:.75rem;-webkit-line-clamp:4}.mpdif__nav{width:36px;height:36px}}
 @media (hover:none){.mpdif__overlay{display:none}}
 @media (prefers-reduced-motion:reduce){.mpdif__img,.mpdif__overlay{transition:none}.mpdif{--mpdif-zoom:1}.mpdif--carousel .mpdif__track{scroll-behavior:auto}}
 ';
