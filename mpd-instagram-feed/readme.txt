@@ -1,7 +1,7 @@
 === Masterplan Instagram Feed ===
 Requires at least: 6.3
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 Tested up to: 7.2
 License: GPL-2.0-or-later
 
@@ -40,6 +40,9 @@ Shows an Instagram Business or Creator account's latest posts as a grid or carou
 All options are listed on the Settings > Instagram Feed screen.
 
 == Changelog ==
+
+= 1.3.2 =
+* Fixed: images could stop showing after an hourly refresh. Background refreshes can run over http even on an https site, and the plugin then saved http image addresses, which browsers block on an https page. Image addresses now always use the site's own scheme, addresses already saved are corrected when the page is shown, and the page cache is cleared when they change.
 
 = 1.3.1 =
 * Fixed: a theme's link colours (such as Elementor's site-wide link colour) could override the follow button and handle colours, hiding the button text.

@@ -389,7 +389,7 @@ class MPDIF_Admin {
 			);
 
 			echo '<div class="mpdif-adm-card' . ( $hidden ? ' is-hidden' : '' ) . '">';
-			echo '<a href="' . esc_url( $item['permalink'] ) . '" target="_blank" rel="noopener"><img src="' . esc_url( ! empty( $item['src_small'] ) ? $item['src_small'] : $item['src'] ) . '" alt="" loading="lazy"></a>';
+			echo '<a href="' . esc_url( $item['permalink'] ) . '" target="_blank" rel="noopener"><img src="' . esc_url( MPDIF_Feed::local_url( ! empty( $item['src_small'] ) ? $item['src_small'] : $item['src'] ) ) . '" alt="" loading="lazy"></a>';
 			echo '<div class="mpdif-adm-body">';
 			echo '<p class="mpdif-adm-cap">' . esc_html( '' !== $caption ? wp_trim_words( $caption, 12, '…' ) : '(no caption)' ) . '</p>';
 			echo '<div>' . esc_html( $date );

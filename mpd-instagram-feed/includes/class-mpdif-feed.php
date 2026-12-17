@@ -390,6 +390,7 @@ class MPDIF_Feed {
 
 		// Only clear the page cache when what visitors see actually changed.
 		$changed = wp_list_pluck( $old['items'], 'id' ) !== wp_list_pluck( $items, 'id' )
+			|| wp_list_pluck( $old['items'], 'src' ) !== wp_list_pluck( $items, 'src' )
 			|| $old['profile']['username'] !== $prof['username']
 			|| $old['profile']['avatar'] !== $prof['avatar'];
 		if ( $changed ) {
@@ -484,8 +485,39 @@ class MPDIF_Feed {
 		$u = wp_upload_dir( null, false );
 		return array(
 			'path' => trailingslashit( $u['basedir'] ) . 'mpd-instagram-feed',
-			'url'  => set_url_scheme( trailingslashit( $u['baseurl'] ) . 'mpd-instagram-feed' ),
+			// Always the site's own scheme. Background jobs (WP-Cron's loopback request) can run over
+			// http even on an https site, and an http image address is blocked on an https page.
+			'url'  => set_url_scheme( trailingslashit( $u['baseurl'] ) . 'mpd-instagram-feed', self::site_scheme() ),
 		);
+	}
+
+	/**
+	 * The scheme of the site's home URL (https on a secure site), whatever the current request used.
+	 *
+	 * @return string
+	 */
+	private static function site_scheme() {
+		$scheme = wp_parse_url( home_url(), PHP_URL_SCHEME );
+		if ( 'https' === $scheme || 'http' === $scheme ) {
+			return $scheme;
+		}
+		return is_ssl() ? 'https' : 'http';
+	}
+
+	/**
+	 * Rebuild the address of a cached image from the current cache folder URL, so stored addresses
+	 * with the wrong scheme or an old domain (after a site move) still work.
+	 *
+	 * @param string $url Stored URL.
+	 * @return string
+	 */
+	public static function local_url( $url ) {
+		$url = (string) $url;
+		$pos = strpos( $url, '/mpd-instagram-feed/' );
+		if ( false === $pos || false === strpos( $url, '/uploads/' ) ) {
+			return $url; // Not one of ours (for example an Instagram address used as a fallback).
+		}
+		return self::cache_dir()['url'] . substr( $url, $pos + strlen( '/mpd-instagram-feed' ) );
 	}
 
 	/**

@@ -52,7 +52,9 @@ function delete_transient( $k ) { unset( $GLOBALS['T']['transients'][ $k ] ); re
 function wp_parse_args( $a, $d = array() ) { return array_merge( $d, (array) $a ); }
 function wp_list_pluck( $l, $f ) { return array_map( function ( $x ) use ( $f ) { return $x[ $f ]; }, $l ); }
 function trailingslashit( $s ) { return rtrim( $s, '/\\' ) . '/'; }
-function set_url_scheme( $u ) { return $u; }
+function is_ssl() { return $GLOBALS['T']['is_ssl'] ?? true; }
+// Like WordPress: without a scheme argument, follow the current request (http during an http cron loopback).
+function set_url_scheme( $u, $scheme = null ) { $scheme = $scheme ?: ( is_ssl() ? 'https' : 'http' ); return preg_replace( '#^\w+://#', $scheme . '://', $u ); }
 function wp_mkdir_p( $p ) { return is_dir( $p ) || mkdir( $p, 0777, true ); }
 function wp_upload_dir( $t = null, $c = true ) { return array( 'basedir' => HARNESS_UPLOADS, 'baseurl' => 'https://example.test/wp-content/uploads' ); }
 function wp_delete_file( $f ) { if ( is_file( $f ) ) unlink( $f ); }
@@ -78,7 +80,7 @@ function get_site_transient( $k ) { return $GLOBALS['T']['site_transients'][ $k 
 function set_site_transient( $k, $v, $e = 0 ) { $GLOBALS['T']['site_transients'][ $k ] = $v; return true; }
 function delete_site_transient( $k ) { unset( $GLOBALS['T']['site_transients'][ $k ] ); return true; }
 function wp_get_environment_type() { return 'development'; }
-function wp_parse_url( $u ) { return parse_url( $u ); }
+function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function wpautop( $s ) { return '<p>' . $s . '</p>'; }
 function __( $s, $d = '' ) { return $s; }

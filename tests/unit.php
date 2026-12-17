@@ -283,6 +283,27 @@ $noname = $sc( array( 'count' => 1, 'name' => 'no' ) );
 check( false === strpos( $noname, 'class="mpdif__name"' ) && false === strpos( $noname, 'mpdif__names--both' ), 'name can be turned off' );
 check( false === strpos( $hdr . $noname, 'font-size:14px' ) && false === strpos( $hdr . $noname, 'font-size:12px' ), 'no px font sizes in the stylesheet' );
 
+echo "== https image addresses from background jobs\n";
+$T['is_ssl'] = false; // An hourly WP-Cron run over an http loopback request.
+$T['media_set'] = 'b';
+$purges = $T['purges'];
+MPDIF_Feed::refresh();
+$d = MPDIF_Feed::data();
+check( 0 === strpos( $d['items'][0]['src'], 'https://' ) && 0 === strpos( $d['items'][0]['src_small'], 'https://' ) && 0 === strpos( $d['profile']['avatar'], 'https://' ), 'cron run still stores https addresses' );
+$T['media_set'] = 'a';
+MPDIF_Feed::refresh();
+$T['is_ssl'] = true;
+$d                       = MPDIF_Feed::data();
+$d['items'][0]['src']    = str_replace( 'https://', 'http://', $d['items'][0]['src'] );
+$d['items'][0]['src_small'] = str_replace( 'https://', 'http://', $d['items'][0]['src_small'] );
+$d['profile']['avatar']  = str_replace( 'https://', 'http://', $d['profile']['avatar'] );
+update_option( 'mpdif_feed', $d, false );
+$h = $sc( array( 'count' => 2 ) );
+check( false === strpos( $h, 'http://example.test' ) && false !== strpos( $h, 'https://example.test/wp-content/uploads/mpd-instagram-feed/' ), 'http addresses saved by 1.3.1 are shown as https' );
+$purges = $T['purges'];
+MPDIF_Feed::refresh();
+check( $T['purges'] === $purges + 1, 'page cache cleared when image addresses change' );
+
 echo "== Upgrade from 1.1 (JPEG) and JPEG fallback\n";
 $d             = MPDIF_Feed::data();
 $legacy        = $d['items'][0];

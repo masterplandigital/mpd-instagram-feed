@@ -304,7 +304,7 @@ class MPDIF_Render {
 		$out  = '<div class="mpdif__header">';
 		$out .= '<a class="mpdif__profile" href="' . esc_url( $profile_url ) . '" target="_blank" rel="noopener">';
 		if ( ! empty( $prof['avatar'] ) ) {
-			$out .= '<img class="mpdif__avatar' . ( $eager ? ' skip-lazy' : '' ) . '" src="' . esc_url( $prof['avatar'] ) . '" width="150" height="150" alt=""' . ( $eager ? ' data-no-lazy="1"' : ' loading="lazy"' ) . ' decoding="async">';
+			$out .= '<img class="mpdif__avatar' . ( $eager ? ' skip-lazy' : '' ) . '" src="' . esc_url( MPDIF_Feed::local_url( $prof['avatar'] ) ) . '" width="150" height="150" alt=""' . ( $eager ? ' data-no-lazy="1"' : ' loading="lazy"' ) . ' decoding="async">';
 		}
 		$out .= '<span class="mpdif__names' . ( '' !== $name ? ' mpdif__names--both' : '' ) . '">';
 		if ( '' !== $name ) {
@@ -333,9 +333,10 @@ class MPDIF_Render {
 		$caption = trim( wp_strip_all_tags( $item['caption'] ) );
 		$alt     = '' !== $caption ? wp_trim_words( $caption, 14, '…' ) : ( '' !== $username ? 'Instagram post by @' . $username : 'Instagram post' );
 
-		$img = '<img class="mpdif__img' . ( $eager ? ' skip-lazy' : '' ) . '" src="' . esc_url( $item['src'] ) . '"';
+		$src = MPDIF_Feed::local_url( $item['src'] );
+		$img = '<img class="mpdif__img' . ( $eager ? ' skip-lazy' : '' ) . '" src="' . esc_url( $src ) . '"';
 		if ( ! empty( $item['src_small'] ) ) {
-			$img .= ' srcset="' . esc_attr( esc_url( $item['src_small'] ) . ' 320w, ' . esc_url( $item['src'] ) . ' 640w' ) . '" sizes="' . esc_attr( $sizes ) . '"';
+			$img .= ' srcset="' . esc_attr( esc_url( MPDIF_Feed::local_url( $item['src_small'] ) ) . ' 320w, ' . esc_url( $src ) . ' 640w' ) . '" sizes="' . esc_attr( $sizes ) . '"';
 		}
 		if ( ! empty( $item['w'] ) ) {
 			$img .= ' width="' . (int) $item['w'] . '" height="' . (int) $item['h'] . '"';
